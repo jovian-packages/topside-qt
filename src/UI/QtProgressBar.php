@@ -1,55 +1,36 @@
 <?php
 
-namespace Jovian\Toolkits\Qt\UI;
+namespace Jovian\UIToolkits\Qt\UI;
 
+use Jovian\UIToolkits\Qt\UI\Concerns\DeletesItsWidget;
 use QProgressBar;
-use QSizePolicy\Policy;
 use Surface\Toolkits\UI\TKProgressBar;
-use Jovian\Toolkits\Qt\UI\Concerns\QtNative;
-use Jovian\Toolkits\Qt\UI\Concerns\QtSheetMargin;
 
-/**
- * A QProgressBar without its text. A range of nothing is Qt's "not known".
- */
-class QtProgressBar extends TKProgressBar implements QtKeepsOwnMargin
+class QtProgressBar extends TKProgressBar
 {
-    use QtNative;
-    use QtSheetMargin;
+    use DeletesItsWidget;
 
-    private const int STEPS = 1000;
+    protected QProgressBar $widget;
+
+    public function native(): QProgressBar { return $this->widget; }
 
     protected function bootstrapNative(): void
     {
-        $bar = new QProgressBar();
-        $bar->setTextVisible(false);
-        $this->adoptNative($bar);
-        $this->applyFraction($this->fraction());
+        $this->widget = new QProgressBar();
+        $this->applyFraction($this->fraction);
     }
 
     protected function applyFraction(?float $fraction): void
     {
-        $bar = $this->barNative();
         if (is_null($fraction)) {
-            $bar->setRange(0, 0);
-
-            return;
+            $this->widget->setRange(0, 0);
+        } else {
+            $this->widget->setRange(0, 100);
+            $this->widget->setValue((int) round($fraction * 100));
         }
-
-        $bar->setRange(0, self::STEPS);
-        $bar->setValue((int) round($fraction * self::STEPS));
     }
 
-    /**
-     * @return array{Policy, Policy}
-     */
-    protected function naturalSizePolicy(): array
-    {
-        return [Policy::PREFERRED, Policy::FIXED];
-    }
-
-    private function barNative(): QProgressBar
-    {
-        /** @var QProgressBar */
-        return $this->native();
-    }
+    protected function applyVisible(bool $visible): void { $this->widget->setVisible($visible); }
+    protected function applyEnabled(bool $enabled): void { $this->widget->setEnabled($enabled); }
+    protected function destroyNative(): void { $this->deleteWidget($this->widget); }
 }

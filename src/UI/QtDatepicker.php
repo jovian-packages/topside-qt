@@ -1,62 +1,37 @@
 <?php
 
-namespace Jovian\Toolkits\Qt\UI;
+namespace Jovian\UIToolkits\Qt\UI;
 
-use QDate;
-use QObject;
-use QDateEdit;
-use WeakReference;
-use Qt\DateFormat;
+use Jovian\UIToolkits\Qt\UI\Concerns\DeletesItsWidget;
 use DateTimeImmutable;
-use QSizePolicy\Policy;
+use QDate;
+use QDateEdit;
 use Surface\Toolkits\UI\TKDatepicker;
-use Jovian\Toolkits\Qt\UI\Concerns\QtNative;
 
-/**
- * A QDateEdit with its calendar popup. Picking the day already shown changes nothing, so
- * dateChanged stays silent: the calendar's clicked(QDate) reports that pick.
- */
 class QtDatepicker extends TKDatepicker
 {
-    use QtNative;
+    use DeletesItsWidget;
+
+    protected QDateEdit $widget;
+
+    public function native(): QDateEdit { return $this->widget; }
 
     protected function bootstrapNative(): void
     {
-        $edit = new QDateEdit();
-        $edit->setMinimumDate(new QDate(self::FIRST_YEAR, 1, 1));
-        $edit->setCalendarPopup(true);
-        $this->adoptNative($edit);
-        $this->applyDate($this->date());
-
-        $self = WeakReference::create($this);
-        $pick = static function (QDate $date) use ($self): void {
-            [$year, $month, $day] = array_pad(array_map('intval', explode('-', $date->toString(DateFormat::ISO_DATE))), 3, 0);
-            $self->get()?->picked($year, $month, $day);
-        };
-        QObject::connect($edit, 'dateChanged(QDate)', $pick);
-        $calendar = $edit->calendarWidget();
-        if (! is_null($calendar)) {
-            QObject::connect($calendar, 'clicked(QDate)', $pick);
-        }
+        $this->widget = new QDateEdit();
+        $this->applyDate($this->date);
+        \QObject::connect($this->widget, 'dateChanged(QDate)', function (): void {
+            $d = $this->widget->date();
+            $this->changed(new DateTimeImmutable(sprintf('%04d-%02d-%02d', $d->year(), $d->month(), $d->day())));
+        });
     }
 
-    protected function applyDate(?DateTimeImmutable $date): void
+    protected function applyDate(DateTimeImmutable $date): void
     {
-        $day = $this->shownDay();
-        $this->editNative()->setDate(new QDate((int) $day->format('Y'), (int) $day->format('n'), (int) $day->format('j')));
+        $this->widget->setDate(new QDate((int) $date->format('Y'), (int) $date->format('n'), (int) $date->format('j')));
     }
 
-    /**
-     * @return array{Policy, Policy}
-     */
-    protected function naturalSizePolicy(): array
-    {
-        return [Policy::MINIMUM, Policy::FIXED];
-    }
-
-    private function editNative(): QDateEdit
-    {
-        /** @var QDateEdit */
-        return $this->native();
-    }
+    protected function applyVisible(bool $visible): void { $this->widget->setVisible($visible); }
+    protected function applyEnabled(bool $enabled): void { $this->widget->setEnabled($enabled); }
+    protected function destroyNative(): void { $this->deleteWidget($this->widget); }
 }

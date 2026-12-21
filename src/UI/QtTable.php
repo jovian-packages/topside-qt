@@ -1,69 +1,73 @@
 <?php
 
-namespace Jovian\Toolkits\Qt\UI;
+namespace Jovian\UIToolkits\Qt\UI;
 
-use QObject;
+use Jovian\UIToolkits\Qt\UI\Concerns\DeletesItsWidget;
 use QTableWidget;
-use WeakReference;
 use QTableWidgetItem;
-use QAbstractItemView;
-use QAbstractItemView\SelectionMode;
-use QAbstractItemView\SelectionBehavior;
 use Surface\Toolkits\UI\TKTable;
-use Jovian\Toolkits\Qt\UI\Concerns\QtNative;
+use Surface\Contracts\Toolkits\UI\TableColumn;
 
-/**
- * A QTableWidget that selects whole rows, one at a time, and edits none.
- */
 class QtTable extends TKTable
 {
-    use QtNative;
+    use DeletesItsWidget;
+
+    protected QTableWidget $widget;
+
+    public function native(): QTableWidget { return $this->widget; }
 
     protected function bootstrapNative(): void
     {
-        $table = new QTableWidget(0, count($this->columns()));
-        $table->setSelectionBehavior(SelectionBehavior::SELECT_ROWS);
-        $table->setSelectionMode(SelectionMode::SINGLE_SELECTION);
-        $table->setEditTriggers(QAbstractItemView::NO_EDIT_TRIGGERS);
-        $table->setHorizontalHeaderLabels(array_map(static fn ($column): string => $column->label, $this->columns()));
-        $this->adoptNative($table);
-        $this->write(fn () => $this->applyRows($this->cellRows()));
-
-        $self = WeakReference::create($this);
-        QObject::connect($table, 'itemSelectionChanged()', static function () use ($self): void {
-            $self->get()?->selectionChanged();
+        $this->widget = new QTableWidget();
+        \QObject::connect($this->widget, 'itemSelectionChanged()', function (): void {
+            $row = $this->widget->currentRow();
+            if ($row >= 0) {
+                $this->rowSelected($row);
+            }
         });
+        $this->applyColumns($this->columns);
+        $this->applyRows($this->rows);
     }
 
-    protected function applyRows(array $cells): void
+    protected function applyColumns(array $columns): void
     {
-        $table = $this->tableNative();
-        $table->clearContents();
-        $table->setRowCount(count($cells));
-        foreach ($cells as $row => $values) {
-            foreach ($values as $column => $text) {
-                $table->setItem($row, $column, new QTableWidgetItem($text));
+        $this->widget->setColumnCount(count($columns));
+        $headers = [];
+        foreach ($columns as $i => $col) {
+            if (!$col instanceof TableColumn) {
+                continue;
+            }
+            $headers[] = $col->title;
+            if (!is_null($col->width)) {
+                $this->widget->setColumnWidth($i, $col->width);
+            }
+        }
+        $this->widget->setHorizontalHeaderLabels($headers);
+    }
+
+    protected function applyRows(array $rows): void
+    {
+        $this->widget->setRowCount(count($rows));
+        foreach ($rows as $rowIdx => $row) {
+            foreach ($this->columns as $colIdx => $col) {
+                if (!$col instanceof TableColumn) {
+                    continue;
+                }
+                $this->widget->setItem($rowIdx, $colIdx, new QTableWidgetItem((string) ($row[$col->id] ?? '')));
             }
         }
     }
 
-    protected function applySelectedRow(?int $row): void
+    protected function applySelectedRow(?int $index): void
     {
-        is_null($row) ? $this->tableNative()->clearSelection() : $this->tableNative()->selectRow($row);
-    }
-
-    private function selectionChanged(): void
-    {
-        if ($this->isRemoved() || $this->isWriting()) {
-            return;
+        if (is_null($index) || $index < 0) {
+            $this->widget->clearSelection();
+        } else {
+            $this->widget->selectRow($index);
         }
-        $items = $this->tableNative()->selectedItems();
-        $this->choseRow($items === [] ? null : $items[0]->row());
     }
 
-    private function tableNative(): QTableWidget
-    {
-        /** @var QTableWidget */
-        return $this->native();
-    }
+    protected function applyVisible(bool $visible): void { $this->widget->setVisible($visible); }
+    protected function applyEnabled(bool $enabled): void { $this->widget->setEnabled($enabled); }
+    protected function destroyNative(): void { $this->deleteWidget($this->widget); }
 }

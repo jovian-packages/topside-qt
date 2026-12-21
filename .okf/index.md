@@ -2,27 +2,24 @@
 okf_version: "0.2"
 ---
 
-# jovian/venusian-qt
+# jovian/topside-qt
 
-* [Session](architecture/session.md) - QApplication built once, kept up with no windows, a budgeted dispatcher pump with deferred deletes, and a one-shot notifier wake.
-* [Window](architecture/window.md) - QMainWindow with a central widget, wired to Topside's window lifecycle through event filters; resizes from the central widget.
-* [Menu bar](architecture/menu-bar.md) - One QMenuBar per window and a parentless one for none focused; how nodes become QActions and how Qt's macOS application menu is filled.
-* [UI primitives](architecture/ui-primitives.md) - The Qt primitives on Topside's TK classes, the native widget each one is, and which optional settings Qt shows natively.
+Qt 6 for `venusian/topside` 0.12. The provider registers windows, widgets, menus, drawing surfaces, image decoding and input. The toolkit includes web views and native media playback.
 
-# API
+Read this index first, open only concepts task needs. Every concept `status: draft` until human verifies.
 
-* [Config](api/config.md) - config/qt.php keys read by the driver and the toolkit.
+# Concepts
 
-# Design
+* [Package](overview.md) - Qt6 connection for venusian/topside 0.12 — identity, requires, classes, container binding, logging.
+* [Connecting](connecting.md) - bringOnline() and takeOffline(): what online means for Qt, the process-wide mark, the Dock icon on macOS, what is logged.
+* [Configuration](configuration.md) - q_application.arguments — the argv handed to QApplication: entry 0 names the application, the rest are Qt options.
 
-* [Video](design/video.md) - Approved and built 2026-11-27: TKVideo on Qt through a video manager with drivers in this package, 'qt' (QMediaPlayer) the default and 'webview' (QWebEngineView), three ext-qt bindings to add, what was measured, and the build stages.
-* [Color scheme on Qt before 6.8](design/color-scheme.md) - Approved and built 2026-11-28: applyColorScheme() where Qt has no QStyleHints::setColorScheme(), through the Fusion style and a palette of Qt 6.8's own colors; four ext-qt bindings to add, what was measured on Qt 6.4.2, and the build stages.
+* [Input](input.md) - Qt's input driver: an event filter on each QWindow a window's keys and mouse reach.
 
 # Runbooks
 
-* [Testing](runbooks/testing.md) - Pest suite against the real toolkit in a workbench of path repos; Mac and Pi.
+* [Testing](runbooks/testing.md) - Native extensions, windowless checks and a full X11 run with a separate process per file.
 
-# Deprecated
+# Log
 
-* [Windows and menus](architecture/windows-and-menus.md) - the bridge-era window, menus, focus and keys (deprecated2/).
-* [Primitives](architecture/primitives.md) - the bridge-era Qt primitives (deprecated2/Primitives/).
+* [log.md](log.md)

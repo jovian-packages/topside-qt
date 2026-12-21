@@ -1,28 +1,81 @@
 <?php
 
-namespace Jovian\Toolkits\Qt\UI;
+namespace Jovian\UIToolkits\Qt\UI;
 
+use Jovian\UIToolkits\Qt\UI\Concerns\DeletesItsWidget;
+use Jovian\UIToolkits\Qt\UI\Concerns\PacksChildrenFromTheStart;
 use QWidget;
-use QBoxLayout;
 use QHBoxLayout;
 use Surface\Toolkits\UI\TKRow;
 use Surface\Toolkits\UI\TKPrimitive;
-use Jovian\Toolkits\Qt\UI\Concerns\QtBoxChildren;
+use Surface\Contracts\Toolkits\UI\Insets;
 
-/**
- * A QWidget with a QHBoxLayout.
- */
 class QtRow extends TKRow
 {
-    use QtBoxChildren;
+    use DeletesItsWidget;
+    use PacksChildrenFromTheStart;
 
-    protected function newLayout(QWidget $widget): QBoxLayout
+    protected QWidget $widget;
+
+    protected QHBoxLayout $layout;
+
+    public function native(): QWidget
     {
-        return new QHBoxLayout($widget);
+        return $this->widget;
     }
 
-    protected function fillsAlong(TKPrimitive $child): bool
+    protected function bootstrapNative(): void
     {
-        return $child->expands(true);
+        $this->widget = new QWidget();
+        $this->layout = new QHBoxLayout($this->widget);
+        $this->startPacking();
+        $this->applySpacing($this->spacing);
+        $this->applyPadding($this->padding);
     }
+
+    protected function applySpacing(int $spacing): void
+    {
+        $this->layout->setSpacing($spacing);
+    }
+
+    protected function applyPadding(Insets $padding): void
+    {
+        $this->layout->setContentsMargins($padding->left, $padding->top, $padding->right, $padding->bottom);
+    }
+
+    protected function applyVisible(bool $visible): void
+    {
+        $this->widget->setVisible($visible);
+    }
+
+    protected function applyEnabled(bool $enabled): void
+    {
+        $this->widget->setEnabled($enabled);
+    }
+
+    protected function attachChildNative(TKPrimitive $child): void
+    {
+        $native = $child->native();
+        if ($native instanceof QWidget) {
+            $this->packChild($native);
+        }
+    }
+
+    protected function detachChildNative(TKPrimitive $child): void
+    {
+        $native = $child->native();
+        if ($native instanceof QWidget) {
+            $this->unpackChild($native);
+        }
+    }
+
+    protected function reorderChildNative(TKPrimitive $child, int $index): void
+    {
+        $native = $child->native();
+        if ($native instanceof QWidget) {
+            $this->repackChild($native, $index);
+        }
+    }
+
+    protected function destroyNative(): void { $this->deleteWidget($this->widget); }
 }

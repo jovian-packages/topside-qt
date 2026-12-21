@@ -1,34 +1,52 @@
 ---
 type: Runbook
 title: Testing
-description: Pest suite against the real toolkit in a workbench of path repos; Mac and Pi.
+description: Run individual Qt tests against real native libraries and exercise the complete suite on X11.
 resource: tests/
-tags: [qt, pest]
+tags: [testing, pest, qt]
 status: draft
-generated: { by: claude-opus/5.5, at: 2026-10-02T22:59:16Z }
-sources:
-  - id: pest
-    resource: tests/Pest.php
-    title: tests/Pest.php
+generated: { by: codex, at: 2026-12-21T21:00:14+00:00 }
 ---
 
-# Overview
+# Workbench
 
-`QT_QPA_PLATFORM=offscreen vendor/bin/pest --testsuite=Windowless` puts nothing on screen: the menu bar on real `QMenuBar`s and `QAction`s, through topside's `MenuManager`. The offscreen platform has no macOS system bar and no real key press; those are checked by running an app. The Integration suite drives the real toolkit: windows appear on screen (it also passes offscreen). One driver per process (one application per process), built in `tests/Pest.php` with a `ControlPanel` container holding `config`, `toolkit-bridge`, `toolkit-windows`; helpers `driver()`, `session()`, `takeMail()` (empties the outbox), `pumpFor($seconds)` (pumps through `ToolkitPump`, so latest mail is flushed after each pump as the loop does; a raw `session()->pump()` leaves it pending).[^pest]
+Use a disposable copy so generated dependencies and lock files stay outside the checkout. Load ext-qt and ext-posi 0.12.x. Voyager needs ext-epoll on Linux or ext-kqueue on macOS for the sleeper tests. POSI supplies pixel allocation, copying and readback. PHP's standard posix extension serves a different purpose.
 
-Covers: session lifecycle, budgeted wait, loop join (kqueue/epoll fd ends the toolkit sleep), open/close/focus mail, menu build, item/toggle/quit mail, About, default bar, profile swap; every primitive (`tests/Primitives/`): containers, leaves, resize mail, table, video (`tests/fixtures/clip.mp4`, 1.2 s silent H.264), the no-backend refusal (child process with `QT_MEDIA_BACKEND=none`; Linux only, macOS Qt falls back to its one backend).
+```bash
+workbench="$(mktemp -d)"
+cp -R composer.json config src tests "$workbench/"
+cd "$workbench"
+composer update --prefer-stable --no-interaction --no-progress --optimize-autoloader --strict-psr-autoloader
+```
 
-`LifetimeTest` removes every kind and closes a window, then pumps and collects until a `WeakReference` clears (Qt deletes a widget's signal slots one deferred pass after the widget, so a freed object can take a few pumps; a cycle never clears). `pendingLatest()` reads the session's held latest-mail keys, so a raw-pump test can prove the mail it expects dropped was pending.
+Use a fresh PHP process per file. Qt shares a QApplication and native resources within a process. Discard the workbench after testing.
 
-Primitive test files close every window `afterEach`: an open, freshly changed window keeps Qt busy and breaks the session test's "waits at most the budget". Input-only signals are driven with `QMetaObject::invokeMethod($widget, 'returnPressed')`; the popup calendar's `clicked(QDate)` with `invokeMethod($calendar, 'clicked', 'YYYY-MM-DD')`; the suite needs ext-qt at `ca51d53` or later (invokeMethod arguments, stretch factors, `QSpacerItem`, text format, slider steps, DPR scaling, date edit calendar and range, `selectedItems`, `clearSelection`).
+# Windowless checks
 
-Workbench (never the repo root):
+These files run with Qt's offscreen plugin. On the Mac, ask Angel before running any file that opens a window.
 
-1. Copy the package (no vendor) to a scratch dir.
-2. Path repositories, symlinked: `<framework>/src/Voyager/*`, `<surface>/src/Surface/*`.
-3. `composer install`; `php84 vendor/bin/pest` and `zhp vendor/bin/pest`.
-4. Pi: copy package + Surface + Voyager sources, path repos relative, run with `WAYLAND_DISPLAY=wayland-0 DISPLAY=:0 XDG_RUNTIME_DIR=/run/user/1000 DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1000/bus`. Announce with `say` before windows light the panel. macOS-only tests skip on Linux.
+```bash
+for name in QtWindowingAPI QtWindowBridge QtImages QtSleeper QtMenuBar; do
+  QT_QPA_PLATFORM=offscreen php -d memory_limit=128M vendor/bin/pest --ci --fail-on-skipped "tests/Unit/${name}Test.php" || break
+done
+```
 
-Delete the workbench (and Pi copy) after.
+# Full Linux run
 
-[^pest]: tests/Pest.php
+Use the dependencies in [tests.yml](../../.github/workflows/tests.yml). Xvfb supplies an X11 display for the native handles. Openbox manages focus. Qt Multimedia needs codecs for the bundled MP4 and generated WAV. The widgets test uses a blank WebEngine view and muted players. Run as an ordinary user.
+
+```bash
+export QT_QPA_PLATFORM=xcb LIBGL_ALWAYS_SOFTWARE=1
+dbus-run-session -- xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" bash -e <<'BASH'
+openbox --sm-disable &
+for file in tests/Unit/*Test.php tests/Feature/*Test.php; do
+  php -d memory_limit=128M vendor/bin/pest --ci --fail-on-skipped "$file"
+done
+BASH
+```
+
+Keep the canvas and drawing surface checks on a native platform. The offscreen plugin has no X11, Wayland or Cocoa handle. The commit, window and window-open files in Unit also open windows.
+
+# CI
+
+Three Ubuntu 24.04 jobs cover PHP 8.4, 8.5 and 8.6. Each verifies the PHP series and native modules before resolving published dependencies. On main, each job skips setup and testing only after verifying the latest default-branch push for the exact commit succeeded in this workflow. An uncertain result runs tests. Tags skip the workflow. Manual runs always request the full suite.

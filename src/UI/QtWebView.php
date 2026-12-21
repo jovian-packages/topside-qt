@@ -1,103 +1,47 @@
 <?php
 
-namespace Jovian\Toolkits\Qt\UI;
+namespace Jovian\UIToolkits\Qt\UI;
 
-use QObject;
+use Jovian\UIToolkits\Qt\UI\Concerns\DeletesItsWidget;
 use QUrl;
-use QWebEngineLoadingInfo;
-use QWebEngineLoadingInfo\LoadStatus;
 use QWebEngineView;
-use QMetaObject\Connection;
-use WeakReference;
 use Surface\Toolkits\UI\TKWebView;
-use Jovian\Toolkits\Qt\UI\Concerns\QtNative;
 
-/**
- * A QWebEngineView (Chromium). The engine's page holds the URL, the title and the loading
- * state; the page's loadingChanged ends a load as WebViewLoaded or WebViewFailed. A load
- * stopped by stop() posts nothing.
- */
 class QtWebView extends TKWebView
 {
-    use QtNative {
-        releaseNative as private releaseWidget;
-    }
+    use DeletesItsWidget;
 
-    private ?Connection $loading = null;
+    protected QWebEngineView $widget;
+
+    public function native(): QWebEngineView { return $this->widget; }
 
     protected function bootstrapNative(): void
     {
-        $view = new QWebEngineView();
-        $this->adoptNative($view);
-
-        $self = WeakReference::create($this);
-        $this->loading = QObject::connect($view->page(), 'loadingChanged(QWebEngineLoadingInfo)', static function (QWebEngineLoadingInfo $info) use ($self): void {
-            $self->get()?->loadEnded($info);
+        $this->widget = new QWebEngineView();
+        \QObject::connect($this->widget, 'loadFinished(bool)', function (bool $ok): void {
+            if ($ok) {
+                $this->loaded($this->widget->url()->toString());
+            } else {
+                $this->failed('Qt WebEngine failed to load page.');
+            }
         });
-    }
 
-    protected function releaseNative(): void
-    {
-        if (! is_null($this->loading)) {
-            QObject::disconnect($this->loading);
-            $this->loading = null;
+        if (!is_null($this->url)) {
+            $this->applyUrl($this->url);
         }
-
-        $this->releaseWidget();
     }
 
-    protected function applyLoad(string $url): void
+    protected function applyUrl(string $url): void
     {
-        $this->webNative()->load(new QUrl($url));
+        $this->widget->load(new QUrl($url));
     }
 
-    protected function applyLoadHtml(string $html, ?string $baseUrl): void
+    protected function applyHtml(string $html, ?string $baseUrl): void
     {
-        $this->webNative()->setHtml($html, new QUrl($baseUrl ?? ''));
+        $this->widget->setHtml($html, !is_null($baseUrl) ? new QUrl($baseUrl) : new QUrl(''));
     }
 
-    protected function applyReload(): void
-    {
-        $this->webNative()->reload();
-    }
-
-    protected function applyStop(): void
-    {
-        $this->webNative()->stop();
-    }
-
-    public function url(): ?string
-    {
-        return self::orNull($this->webNative()->page()->url()->toString());
-    }
-
-    public function title(): ?string
-    {
-        return self::orNull($this->webNative()->page()->title());
-    }
-
-    public function isLoading(): bool
-    {
-        return $this->webNative()->page()->isLoading();
-    }
-
-    private function loadEnded(QWebEngineLoadingInfo $info): void
-    {
-        match ($info->status()) {
-            LoadStatus::LOAD_SUCCEEDED_STATUS => $this->loaded($info->url()->toString()),
-            LoadStatus::LOAD_FAILED_STATUS => $this->failed($info->url()->toString(), self::orNull($info->errorString())),
-            default => null,
-        };
-    }
-
-    private static function orNull(string $text): ?string
-    {
-        return $text === '' ? null : $text;
-    }
-
-    private function webNative(): QWebEngineView
-    {
-        /** @var QWebEngineView */
-        return $this->native();
-    }
+    protected function applyVisible(bool $visible): void { $this->widget->setVisible($visible); }
+    protected function applyEnabled(bool $enabled): void { $this->widget->setEnabled($enabled); }
+    protected function destroyNative(): void { $this->deleteWidget($this->widget); }
 }

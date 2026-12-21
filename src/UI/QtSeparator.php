@@ -1,36 +1,27 @@
 <?php
 
-namespace Jovian\Toolkits\Qt\UI;
+namespace Jovian\UIToolkits\Qt\UI;
 
+use Jovian\UIToolkits\Qt\UI\Concerns\DeletesItsWidget;
 use QFrame;
 use QFrame\Shape;
-use QFrame\Shadow;
-use QSizePolicy\Policy;
 use Surface\Toolkits\UI\TKSeparator;
-use Jovian\Toolkits\Qt\UI\Concerns\QtNative;
 
-/**
- * A QFrame line.
- */
 class QtSeparator extends TKSeparator
 {
-    use QtNative;
+    use DeletesItsWidget;
+
+    protected QFrame $widget;
+
+    public function native(): QFrame { return $this->widget; }
 
     protected function bootstrapNative(): void
     {
-        $frame = new QFrame();
-        $frame->setFrameShape($this->isHorizontal() ? Shape::H_LINE : Shape::V_LINE);
-        $frame->setFrameShadow(Shadow::SUNKEN);
-        $this->adoptNative($frame);
+        $this->widget = new QFrame();
+        $this->widget->setFrameShape($this->horizontal ? Shape::H_LINE : Shape::V_LINE);
     }
 
-    /**
-     * What QFrame sets for a line.
-     *
-     * @return array{Policy, Policy}
-     */
-    protected function naturalSizePolicy(): array
-    {
-        return $this->isHorizontal() ? [Policy::MINIMUM, Policy::FIXED] : [Policy::FIXED, Policy::MINIMUM];
-    }
+    protected function applyVisible(bool $visible): void { $this->widget->setVisible($visible); }
+    protected function applyEnabled(bool $enabled): void { $this->widget->setEnabled($enabled); }
+    protected function destroyNative(): void { $this->deleteWidget($this->widget); }
 }
