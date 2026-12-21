@@ -1,6 +1,7 @@
 # jovian/topside-qt Update Log
 
 ## 2026-12-21
+* **Muted playback in CI** now uses a private PulseAudio null sink and the GStreamer parser plugins. The Qt widget file passed all 75 assertions on fnk with PHP 8.4, 8.5 and 8.6. The Pi uses Qt 6.8 with FFmpeg. GStreamer separately played the same MP4 through the private sink. The Ubuntu Qt 6.4 run remains to be verified.
 * **Qt test setup** now uses three Ubuntu jobs, Qt, POSI, epoll and Xvfb with Openbox. All 13 files passed on Debian 13 with PHP 8.4.29 and Qt 6.8.2 (36 tests, 332 assertions). Five windowless files passed on macOS with PHP 8.4, 8.5 and 8.6 (19 tests, 51 assertions per version). See [testing](runbooks/testing.md).
 * **0.12.0**: promoted with venusian/topside and venusian/framework 0.12. Requires `ext-qt`, `venusian-surface/*` and `venusian-voyager/*` at ^0.12.0; Pest 5. The commit-wait timing test is gone and the sleeper tests assert that the pipe, not the guard timer, ends the loop's wait. The application-name assertions are gone: the process has one `QApplication`, named by whichever test made it first. [overview](/overview.md)
 

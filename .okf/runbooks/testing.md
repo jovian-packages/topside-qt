@@ -33,11 +33,18 @@ done
 
 # Full Linux run
 
-Use the dependencies in [tests.yml](../../.github/workflows/tests.yml). Xvfb supplies an X11 display for the native handles. Openbox manages focus. Qt Multimedia needs codecs for the bundled MP4 and generated WAV. The widgets test uses a blank WebEngine view and muted players. Run as an ordinary user.
+Use the dependencies in [tests.yml](../../.github/workflows/tests.yml). Xvfb supplies an X11 display for the native handles. Openbox manages focus. Qt Multimedia needs codecs for the bundled MP4 and generated WAV. Install the GStreamer base, good, bad, libav and PulseAudio plugins plus pulseaudio and pulseaudio-utils. The private null sink lets muted audio play without a sound card. The widgets test uses a blank WebEngine view and muted players. Run as an ordinary user.
 
 ```bash
 export QT_QPA_PLATFORM=xcb LIBGL_ALWAYS_SOFTWARE=1
 dbus-run-session -- xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" bash -e <<'BASH'
+# Qt Multimedia opens an audio output even for muted playback.
+export PULSE_RUNTIME_PATH="$(mktemp -d)"
+export PULSE_SERVER="unix:$PULSE_RUNTIME_PATH/native" PULSE_SINK=qt_ci
+pulseaudio -n --daemonize=yes --fail=yes --exit-idle-time=-1 \
+  --load=module-native-protocol-unix --load="module-null-sink sink_name=$PULSE_SINK"
+trap 'pactl exit' EXIT
+pactl get-sink-volume "$PULSE_SINK"
 openbox --sm-disable &
 for file in tests/Unit/*Test.php tests/Feature/*Test.php; do
   php -d memory_limit=128M vendor/bin/pest --ci --fail-on-skipped "$file"

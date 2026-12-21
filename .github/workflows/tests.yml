@@ -77,7 +77,8 @@ jobs:
           sudo apt-get install -y --no-install-recommends \
             build-essential pkg-config qt6-base-dev qt6-base-private-dev qt6-multimedia-dev \
             qt6-webengine-dev libqt6opengl6-dev libvulkan-dev qt6-qpa-plugins \
-            gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-libav \
+            gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-plugins-bad gstreamer1.0-libav \
+            gstreamer1.0-pulseaudio pulseaudio pulseaudio-utils \
             xvfb xauth dbus-daemon openbox fonts-dejavu-core libgl1-mesa-dri libglx-mesa0 libegl-mesa0
 
       - name: Build Qt and the test extensions for the selected PHP
@@ -124,6 +125,13 @@ jobs:
         run: |
           # Native surfaces need an X11 display. Focus events need a window manager.
           dbus-run-session -- xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" bash -e <<'BASH'
+          # Qt Multimedia opens an audio output even for muted playback.
+          export PULSE_RUNTIME_PATH="$(mktemp -d)"
+          export PULSE_SERVER="unix:$PULSE_RUNTIME_PATH/native" PULSE_SINK=qt_ci
+          pulseaudio -n --daemonize=yes --fail=yes --exit-idle-time=-1 \
+            --load=module-native-protocol-unix --load="module-null-sink sink_name=$PULSE_SINK"
+          trap 'pactl exit' EXIT
+          pactl get-sink-volume "$PULSE_SINK"
           openbox --sm-disable &
           # Give each file its own QApplication lifetime.
           for file in tests/Unit/*Test.php tests/Feature/*Test.php; do
