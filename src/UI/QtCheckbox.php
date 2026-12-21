@@ -1,67 +1,29 @@
 <?php
 
-namespace Jovian\Toolkits\Qt\UI;
+namespace Jovian\UIToolkits\Qt\UI;
 
-use QObject;
+use Jovian\UIToolkits\Qt\UI\Concerns\DeletesItsWidget;
 use QCheckBox;
-use WeakReference;
-use QSizePolicy\Policy;
 use Surface\Toolkits\UI\TKCheckbox;
-use Jovian\Toolkits\Qt\UI\Concerns\QtNative;
-use Jovian\Toolkits\Qt\UI\Concerns\QtSheetMargin;
 
-/**
- * A QCheckBox. Its toggled(bool) signal tells topside the new state; Qt also emits it for
- * setChecked() from code, which topside recognises as the state it already holds.
- */
-class QtCheckbox extends TKCheckbox implements QtKeepsOwnMargin
+class QtCheckbox extends TKCheckbox
 {
-    use QtNative;
-    use QtSheetMargin;
+    use DeletesItsWidget;
+
+    protected QCheckBox $widget;
+
+    public function native(): QCheckBox { return $this->widget; }
 
     protected function bootstrapNative(): void
     {
-        $box = new QCheckBox(self::plain($this->label()));
-        $box->setChecked($this->isChecked());
-        $this->adoptNative($box);
-
-        $self = WeakReference::create($this);
-        QObject::connect($box, 'toggled(bool)', static function (bool $on) use ($self): void {
-            $self->get()?->toggled($on);
-        });
+        $this->widget = new QCheckBox($this->label);
+        $this->widget->setChecked($this->checked);
+        \QObject::connect($this->widget, 'toggled(bool)', function (bool $checked): void { $this->toggled($checked); });
     }
 
-    protected function applyLabel(string $label): void
-    {
-        $this->boxNative()->setText(self::plain($label));
-    }
-
-    protected function applyChecked(bool $checked): void
-    {
-        $this->boxNative()->setChecked($checked);
-    }
-
-    /**
-     * Qt's own policy for a check box.
-     *
-     * @return array{Policy, Policy}
-     */
-    protected function naturalSizePolicy(): array
-    {
-        return [Policy::MINIMUM, Policy::FIXED];
-    }
-
-    private function boxNative(): QCheckBox
-    {
-        /** @var QCheckBox */
-        return $this->native();
-    }
-
-    /**
-     * QAbstractButton reads & as a mnemonic marker; doubled, it shows as itself.
-     */
-    private static function plain(string $label): string
-    {
-        return str_replace('&', '&&', $label);
-    }
+    protected function applyLabel(string $label): void { $this->widget->setText($label); }
+    protected function applyChecked(bool $checked): void { $this->widget->setChecked($checked); }
+    protected function applyVisible(bool $visible): void { $this->widget->setVisible($visible); }
+    protected function applyEnabled(bool $enabled): void { $this->widget->setEnabled($enabled); }
+    protected function destroyNative(): void { $this->deleteWidget($this->widget); }
 }

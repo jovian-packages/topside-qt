@@ -1,109 +1,71 @@
 <?php
 
-namespace Jovian\Toolkits\Qt\UI;
+namespace Jovian\UIToolkits\Qt\UI;
 
-use QObject;
+use Jovian\UIToolkits\Qt\UI\Concerns\DeletesItsWidget;
 use QWidget;
 use QTabWidget;
-use QHBoxLayout;
-use WeakReference;
 use Surface\Toolkits\UI\TKTabView;
 use Surface\Toolkits\UI\TKPrimitive;
-use Jovian\Toolkits\Qt\UI\Concerns\QtNative;
-use Jovian\Toolkits\Qt\UI\Concerns\QtHeldMargin;
 
-/**
- * A QTabWidget. currentChanged(int) comes for what code does too; that is inside write(). Each
- * page is a holder widget with the child in it, in from the child's margin (QtHeldMargin).
- */
 class QtTabView extends TKTabView
 {
-    use QtNative;
-    use QtHeldMargin;
+    use DeletesItsWidget;
 
-    /** @var array<string, array{QWidget, QHBoxLayout}> each child's page and its layout, by uuid */
-    private array $pages = [];
+    protected QTabWidget $widget;
+
+    public function native(): QTabWidget { return $this->widget; }
 
     protected function bootstrapNative(): void
     {
-        $tabs = new QTabWidget();
-        $this->adoptNative($tabs);
-
-        $self = WeakReference::create($this);
-        QObject::connect($tabs, 'currentChanged(int)', static function (int $index) use ($self): void {
-            $self->get()?->chosen($index);
-        });
+        $this->widget = new QTabWidget();
+        \QObject::connect($this->widget, 'currentChanged(int)', function (int $index): void { $this->tabChanged($index); });
     }
 
-    protected function attachNative(TKPrimitive $child): void
-    {
-        $this->pages[$child->uuid()] = self::marginWidget($child);
-        $this->tabsNative()->addTab($this->pageOf($child), self::plain($this->title($child->name())));
-        $this->tellExpansion();
-    }
+    protected function applySelected(int $index): void { $this->widget->setCurrentIndex($index); }
 
-    /**
-     * The tab and its page go; the child's own release takes it out of the page.
-     */
-    protected function detachNative(TKPrimitive $child): void
+    protected function applyTitles(array $titles): void
     {
-        $page = $this->pageOf($child);
-        $index = $this->tabsNative()->indexOf($page);
-        if ($index >= 0) {
-            $this->tabsNative()->removeTab($index);
+        foreach ($titles as $index => $title) {
+            $this->widget->setTabText($index, $title);
         }
-        unset($this->pages[$child->uuid()]);
-        $page->deleteLater();
-        $this->tellExpansion();
     }
 
-    protected function reorderNative(TKPrimitive $child, int $index): void
+    protected function applyVisible(bool $visible): void { $this->widget->setVisible($visible); }
+    protected function applyEnabled(bool $enabled): void { $this->widget->setEnabled($enabled); }
+
+    protected function attachChildNative(TKPrimitive $child): void
     {
-        $tabs = $this->tabsNative();
-        $tabs->removeTab($tabs->indexOf($this->pageOf($child)));
-        $tabs->insertTab($index, $this->pageOf($child), self::plain($this->title($child->name())));
+        $native = $child->native();
+        if ($native instanceof QWidget) {
+            $index = count($this->children) - 1;
+            $this->widget->addTab($native, $this->titles[$index] ?? $child->name());
+        }
     }
 
-    protected function applyTitle(TKPrimitive $page, string $title): void
+    protected function detachChildNative(TKPrimitive $child): void
     {
-        $this->tabsNative()->setTabText($this->tabsNative()->indexOf($this->pageOf($page)), self::plain($title));
+        $native = $child->native();
+        if ($native instanceof QWidget) {
+            $idx = $this->widget->indexOf($native);
+            if ($idx >= 0) {
+                $this->widget->removeTab($idx);
+            }
+        }
     }
 
-    protected function applySelected(TKPrimitive $page): void
+    protected function reorderChildNative(TKPrimitive $child, int $index): void
     {
-        $this->tabsNative()->setCurrentIndex($this->tabsNative()->indexOf($this->pageOf($page)));
+        $native = $child->native();
+        if ($native instanceof QWidget) {
+            $idx = $this->widget->indexOf($native);
+            if ($idx >= 0) {
+                $label = $this->widget->tabText($idx);
+                $this->widget->removeTab($idx);
+                $this->widget->insertTab($index, $native, $label);
+            }
+        }
     }
 
-    /**
-     * The page keeps the child's margin as it is now.
-     */
-    protected function childLayoutChanged(TKPrimitive $child): void
-    {
-        self::holdMargin($this->pages[$child->uuid()][1], $child);
-        $this->tellExpansion();
-    }
-
-    protected function childVisibilityChanged(TKPrimitive $child): void
-    {
-        self::holdMargin($this->pages[$child->uuid()][1], $child);
-    }
-
-    private function pageOf(TKPrimitive $child): QWidget
-    {
-        return $this->pages[$child->uuid()][0];
-    }
-
-    /**
-     * A tab bar reads & as a mnemonic marker; doubled, it shows as itself.
-     */
-    private static function plain(string $title): string
-    {
-        return str_replace('&', '&&', $title);
-    }
-
-    private function tabsNative(): QTabWidget
-    {
-        /** @var QTabWidget */
-        return $this->native();
-    }
+    protected function destroyNative(): void { $this->deleteWidget($this->widget); }
 }

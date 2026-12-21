@@ -1,22 +1,21 @@
 {
-    "name": "jovian/venusian-qt",
-    "description": "Qt 6 toolkit driver for the Venusian Surface bridge: connects PHP to QApplication, opens its windows and builds their menu bars through ext-qt.",
-    "version": "0.11.3",
+    "name": "jovian/topside-qt",
+    "description": "Qt6 integration for Venusian Topside (A VenusianPHP Framework)",
+    "version": "0.12.0",
     "type": "library",
     "keywords": [
         "framework",
         "venusian",
-        "surface",
-        "bridge",
+        "topside",
+        "toolkit",
         "qt",
-        "qt6",
-        "linux"
+        "qt6"
     ],
     "license": "MIT",
-    "homepage": "https://venusian.projectsaturnstudios.com/ecosystem/jovian/venusian-qt/0.11.x",
+    "homepage": "https://venusian.projectsaturnstudios.com/ecosystem/jovian/topside-qt/0.12.x",
     "support": {
-        "issues": "https://github.com/jovian-packages/venusian-qt/issues",
-        "source": "https://github.com/jovian-packages/venusian-qt"
+        "issues": "https://github.com/jovian-packages/topside-qt/issues",
+        "source": "https://github.com/jovian-packages/topside-qt"
     },
     "authors": [
         {
@@ -26,32 +25,35 @@
     ],
     "require": {
         "php": "~8.4.27||^8.5.12",
-        "ext-qt": "^0.11.3",
-        "venusian-surface/toolkits": "^0.11.0",
-        "venusian-surface/contracts": "^0.11.0",
-        "venusian-voyager/nuts-and-bolts": "^0.11.0"
+        "ext-qt": "^0.12.0",
+        "venusian-surface/contracts": "^0.12.0",
+        "venusian-surface/drawing": "^0.12.0",
+        "venusian-surface/images": "^0.12.0",
+        "venusian-surface/input": "^0.12.0",
+        "venusian-surface/toolkits": "^0.12.0",
+        "venusian-surface/windowing": "^0.12.0",
+        "venusian-voyager/contracts": "^0.12.0",
+        "venusian-voyager/nuts-and-bolts": "^0.12.0"
     },
     "require-dev": {
-        "pestphp/pest": "^4",
-        "venusian/framework": "^0.11.0",
-        "venusian/topside": "^0.11.0"
+        "ext-posi": "^0.12.0",
+        "pestphp/pest": "^5",
+        "venusian/framework": "^0.12.0",
+        "venusian/topside": "^0.12.0"
     },
     "suggest": {
-        "ext-appkit": "On macOS, lends a Metal layer to the 'metal' rendering engine: the layer Qt makes for a Metal QWindow is reached through ext-appkit.",
-        "ext-metal": "With ext-appkit, the 'metal' engine (jovian/venusian-metal) draws into a canvas.",
-        "ext-posi": "With ext-vulkan, checks that Qt would load the same Vulkan loader before the canvas lends a Vulkan surface (dlopen/dlsym).",
-        "ext-opengl": "A canvas lends its QOpenGLWidget's context to the 'opengl' rendering engine (jovian/venusian-opengl) when ext-opengl is loaded.",
-        "ext-sdl3": "On macOS, with ext-appkit and ext-metal, a canvas lends an SDL window over Qt's NSWindow to the 'sdl3' rendering engine (jovian/venusian-sdl3) when ext-sdl3 is loaded.",
-        "ext-vulkan": "A canvas lends a Vulkan surface (a QWindow with a Vulkan surface and a QVulkanInstance over the engine's VkInstance) to the 'vulkan' rendering engine (jovian/venusian-vulkan) when ext-vulkan is loaded and Qt was built with Vulkan."
+        "ext-appkit": "Takes the process out of the macOS Dock when the library goes offline.",
+        "ext-epoll": "Provides the Voyager loop descriptor on Linux.",
+        "ext-kqueue": "Provides the Voyager loop descriptor on macOS."
     },
     "autoload": {
         "psr-4": {
-            "Jovian\\Toolkits\\Qt\\": "src/"
+            "Jovian\\UIToolkits\\Qt\\": "src/"
         }
     },
     "autoload-dev": {
         "psr-4": {
-            "Jovian\\Toolkits\\Qt\\Tests\\": "tests/"
+            "Jovian\\UIToolkits\\Qt\\Tests\\": "tests/"
         }
     },
     "config": {
@@ -62,11 +64,11 @@
     },
     "extra": {
         "branch-alias": {
-            "dev-main": "0.11.x-dev"
+            "dev-main": "0.12.x-dev"
         },
         "venusian": {
             "providers": [
-                "Jovian\\Toolkits\\Qt\\Providers\\VenusianQtServiceProvider"
+                "Jovian\\UIToolkits\\Qt\\Providers\\QtServiceProvider"
             ]
         }
     },

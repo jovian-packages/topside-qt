@@ -2,98 +2,139 @@ name: tests
 
 on:
   push:
+    branches: ['**']
   pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
+  actions: read
 
 jobs:
   tests:
-    # Both suites run on Qt's offscreen platform: nothing is put on screen and no display is needed.
-    # Linux cells run in an image with PHP and Qt preinstalled (php-io-extensions/qt's
-    # .github/ci/Dockerfile), so they download no Qt from a distribution mirror. An empty image
-    # runs the cell on the host (macOS).
-    runs-on: ${{ matrix.os }}
-    container: ${{ matrix.os == 'ubuntu-24.04' && format('usftechacg/php-qt:{0}-{1}', matrix.php, matrix.ts) || '' }}
-
+    runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, macos-15]
-        php: ['8.4', '8.5']
-        ts: [nts, zts]
+        php: ['8.4', '8.5', '8.6']
 
-    name: PHP ${{ matrix.php }} ${{ matrix.ts == 'zts' && 'ZTS' || 'NTS' }} on ${{ matrix.os }}
-
-    env:
-      QT_QPA_PLATFORM: offscreen
-
+    name: PHP ${{ matrix.php }}
     steps:
-      - uses: actions/checkout@v5
+      # Keep the release check inside the three Ubuntu jobs.
+      - name: Check the development branch result
+        id: lookup
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DEVELOPMENT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          if [[ -z "$DEVELOPMENT_BRANCH" || "$DEVELOPMENT_BRANCH" == main ]]; then
+            echo "No separate development branch. Running the matrix."
+            exit 0
+          fi
 
-      - name: Set up PHP (macOS)
-        if: runner.os == 'macOS'
-        uses: shivammathur/setup-php@v2
+          # Only the latest push run for this exact commit can satisfy main.
+          if url=$(gh api --method GET "repos/$GITHUB_REPOSITORY/actions/workflows/tests.yml/runs" \
+            -f branch="$DEVELOPMENT_BRANCH" -f head_sha="$GITHUB_SHA" -f event=push -f per_page=1 \
+            --jq '.workflow_runs[0] | select(.status == "completed" and .conclusion == "success") | .html_url // empty'); then
+            if [[ -n "$url" ]]; then
+              echo "reuse=true" >> "$GITHUB_OUTPUT"
+              echo "Reusing [successful tests]($url) for \`$GITHUB_SHA\`." >> "$GITHUB_STEP_SUMMARY"
+            else
+              echo "No successful development run for $GITHUB_SHA. Running the matrix."
+            fi
+          else
+            echo "::warning::Could not verify the development run. Running the matrix."
+          fi
+
+      - uses: actions/checkout@v5
+        if: steps.lookup.outputs.reuse != 'true'
+
+      - uses: shivammathur/setup-php@v2
+        if: steps.lookup.outputs.reuse != 'true'
         with:
           php-version: ${{ matrix.php }}
-          extensions: dom, curl, libxml, mbstring, zip
+          extensions: dom, curl, libxml, mbstring, posix, sockets, zip
           tools: composer
           coverage: none
         env:
-          phpts: ${{ matrix.ts == 'zts' && 'ts' || 'nts' }}
+          update: true
 
-      - name: Install Qt (macOS)
-        if: runner.os == 'macOS'
-        run: brew install qt pkgconf vulkan-headers
-
-      # The image has PHP and Qt but no Composer; its unzip comes from Debian's CDN, not the
-      # runner's Ubuntu mirror.
-      - name: Install Composer (Linux)
-        if: runner.os == 'Linux'
-        run: |
-          apt-get update -qq && apt-get install -y -qq --no-install-recommends unzip >/dev/null
-          php -r 'copy("https://getcomposer.org/download/latest-stable/composer.phar", "/usr/local/bin/composer");'
-          chmod +x /usr/local/bin/composer
-          composer --version
-
-      # The container runs as root, and Chromium will not start as root with its sandbox on: the
-      # first web view ends the process. Only the Linux cells set the variable, as Qt reads any value.
-      - name: Run Qt WebEngine without its sandbox (Linux)
-        if: runner.os == 'Linux'
-        run: echo "QTWEBENGINE_DISABLE_SANDBOX=1" >> "$GITHUB_ENV"
-
-      - name: Refuse a PHP of the wrong thread safety
+      - name: Check PHP and install Qt, media and display dependencies
+        if: steps.lookup.outputs.reuse != 'true'
         env:
-          PHP_ZTS: ${{ matrix.ts == 'zts' && '1' || '0' }}
+          PHP_SERIES: ${{ matrix.php }}
         run: |
-          php -r 'if ((int) PHP_ZTS !== (int) getenv("PHP_ZTS")) { fwrite(STDERR, "PHP ".PHP_VERSION." is ".(PHP_ZTS ? "ZTS" : "NTS").", the cell asked for the other".PHP_EOL); exit(1); }
-            echo "PHP ", PHP_VERSION, PHP_ZTS ? " ZTS" : " NTS", PHP_EOL;'
+          php -r 'if (PHP_MAJOR_VERSION.".".PHP_MINOR_VERSION !== getenv("PHP_SERIES")) {
+            fwrite(STDERR, "Unexpected PHP ".PHP_VERSION.PHP_EOL);
+            exit(1);
+          }'
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential pkg-config qt6-base-dev qt6-base-private-dev qt6-multimedia-dev \
+            qt6-webengine-dev libqt6opengl6-dev libvulkan-dev qt6-qpa-plugins \
+            gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-plugins-bad gstreamer1.0-libav \
+            gstreamer1.0-pulseaudio pulseaudio pulseaudio-utils \
+            xvfb xauth dbus-daemon openbox fonts-dejavu-core libgl1-mesa-dri libglx-mesa0 libegl-mesa0
 
-      - name: Build ext-qt
+      - name: Build Qt and the test extensions for the selected PHP
+        if: steps.lookup.outputs.reuse != 'true'
         run: |
-          # The container runs as root and Homebrew's PHP is the runner user's, so neither needs
-          # sudo; Homebrew's PHP 8.5 has its scan directory compiled in but not created.
-          scan_dir="$(php -r 'echo PHP_CONFIG_FILE_SCAN_DIR;')"
-          mkdir -p "$scan_dir"
-          git clone --depth 1 --branch 0.11.x https://github.com/php-io-extensions/qt.git ../ext-qt
-          (cd ../ext-qt && phpize && ./configure --enable-qt && make -j"$(nproc 2>/dev/null || sysctl -n hw.ncpu)")
-          echo "extension=$(cd ../ext-qt && pwd)/modules/qt.so" > "$scan_dir/99-qt.ini"
-          php --ri qt | head -3
+          ini="$RUNNER_TEMP/qt-ini"
+          mkdir -p "$ini"
+          for ext in posi epoll qt; do
+            src="$RUNNER_TEMP/ext-$ext"
+            git clone --depth 1 --branch 0.12.x "https://github.com/php-io-extensions/$ext.git" "$src"
+            (
+              cd "$src"
+              phpize
+              ./configure "--enable-$ext"
+              make -j"$(nproc)"
+            )
+            test -s "$src/modules/$ext.so"
+            echo "extension=$src/modules/$ext.so" >> "$ini/99-qt-tests.ini"
+          done
+          # Keep the normal CLI configuration and let child PHP processes inherit the modules.
+          echo "PHP_INI_SCAN_DIR=${PHP_INI_SCAN_DIR:-}:$ini" >> "$GITHUB_ENV"
 
-      - name: Checkout venusian/topside
-        run: git clone --depth 1 --branch 0.11.x https://github.com/VenusianPHP/topside.git ../topside
-
-      - name: Resolve venusian/topside from the checkout
+      - name: Verify native extensions before Composer
+        if: steps.lookup.outputs.reuse != 'true'
         run: |
-          composer config repositories.topside '{"type": "path", "url": "../topside", "options": {"symlink": false}}'
+          php -r 'foreach (["posi", "epoll", "qt"] as $ext) {
+            $version = phpversion($ext);
+            if (!$version || !str_starts_with($version, "0.12.")) {
+              fwrite(STDERR, "Expected ext-$ext 0.12.x, got ".($version ?: "missing").PHP_EOL);
+              exit(1);
+            }
+            echo "ext-$ext $version", PHP_EOL;
+          }'
 
-      - name: Install Composer dependencies
-        run: composer update --prefer-stable --no-interaction --no-progress
+      - name: Install dependencies and verify PSR-4 paths
+        if: steps.lookup.outputs.reuse != 'true'
+        run: composer update --prefer-stable --no-interaction --no-progress --optimize-autoloader --strict-psr-autoloader
 
-      # One QApplication per process, so each suite runs in a process of its own.
-      - name: Execute the Windowless suite
-        run: php -d memory_limit=128M vendor/bin/pest --testsuite=Windowless
-
-      - name: Execute the Integration suite
-        if: success() || failure()
-        run: php -d memory_limit=128M vendor/bin/pest --testsuite=Integration
+      - name: Run Qt on a virtual X11 display
+        if: steps.lookup.outputs.reuse != 'true'
+        env:
+          QT_QPA_PLATFORM: xcb
+          LIBGL_ALWAYS_SOFTWARE: "1"
+        run: |
+          # Native surfaces need an X11 display. Focus events need a window manager.
+          dbus-run-session -- xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" bash -e <<'BASH'
+          # Qt Multimedia opens an audio output even for muted playback.
+          export PULSE_RUNTIME_PATH="$(mktemp -d)"
+          export PULSE_SERVER="unix:$PULSE_RUNTIME_PATH/native" PULSE_SINK=qt_ci
+          pulseaudio -n --daemonize=yes --fail=yes --exit-idle-time=-1 \
+            --load=module-native-protocol-unix --load="module-null-sink sink_name=$PULSE_SINK"
+          trap 'pactl exit' EXIT
+          pactl get-sink-volume "$PULSE_SINK"
+          openbox --sm-disable &
+          # Give each file its own QApplication lifetime.
+          for file in tests/Unit/*Test.php tests/Feature/*Test.php; do
+            php -d memory_limit=128M vendor/bin/pest --ci --fail-on-skipped "$file"
+          done
+          BASH
