@@ -83,9 +83,8 @@ cat > "$WORK/session.sh" <<'SESSION'
 #!/bin/bash
 set -euo pipefail
 php="$1" results="$2"
-# A file that has not ended in this many seconds is hung. 32-bit ARM may run under an emulator,
-# several times slower than the CPU itself.
-limit=600
+# A file that has not ended in this many seconds is hung.
+limit=300
 PULSE_RUNTIME_PATH="$(mktemp -d)"
 export PULSE_RUNTIME_PATH PULSE_SERVER="unix:$PULSE_RUNTIME_PATH/native" PULSE_SINK=qt_ci
 pulseaudio -n --daemonize=yes --fail=yes --exit-idle-time=-1 \

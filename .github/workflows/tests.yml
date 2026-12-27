@@ -86,7 +86,6 @@ jobs:
         run: bash .github/scripts/cells.sh "8.4:nts 8.4:zts 8.5:nts 8.5:zts 8.6:nts 8.6:zts"
 
   # Ubuntu 24.04 on each CPU, in the release's own container, with every PHP and extension from apt.
-  # 32 is 32-bit ARMv7, which runs on the arm64 runner.
   noble:
     name: Noble ${{ matrix.cpu.name }}
     needs: verify
@@ -97,20 +96,10 @@ jobs:
       fail-fast: false
       matrix:
         cpu:
-          - { name: '32', platform: linux/arm/v7, runner: ubuntu-24.04-arm }
           - { name: Arm64, platform: linux/arm64, runner: ubuntu-24.04-arm }
           - { name: x86, platform: linux/amd64, runner: ubuntu-24.04 }
     steps:
       - uses: actions/checkout@v5
-
-      # An arm64 CPU that also runs 32-bit ARM code needs nothing; one that does not gets an emulator.
-      - name: Make 32-bit ARM containers runnable
-        if: matrix.cpu.platform == 'linux/arm/v7'
-        run: |
-          if ! docker run --rm --platform linux/arm/v7 ubuntu:noble true; then
-            docker run --rm --privileged tonistiigi/binfmt --install arm
-            docker run --rm --platform linux/arm/v7 ubuntu:noble true
-          fi
 
       # WebEngine shares memory between its processes, more than a container's 64 MB.
       - name: Run the suite on each PHP

@@ -2,7 +2,7 @@
 
 ## 2026-12-26
 * **0.12.1**. Requires `venusian/topside` ^0.12.1 for the suite.
-* **CI** is four jobs with every PHP inside each: Sequoia, and Noble on 32-bit ARM, Arm64 and x86. Extensions come from PIE on Sequoia and from apt on Noble. `php-config` of the `shivammathur/php` 8.4 and 8.5 ZTS kegs names its PHP binary `NONE`, which PIE refuses, so `cells.sh` gives PIE one that names it. [testing](/runbooks/testing.md)
+* **CI** is three jobs with every PHP inside each: Sequoia, and Noble on Arm64 and x86. The code supports 32-bit systems, most of which run with no frontend, so CI does not run them. Extensions come from PIE on Sequoia and from apt on Noble. `php-config` of the `shivammathur/php` 8.4 and 8.5 ZTS kegs names its PHP binary `NONE`, which PIE refuses, so `cells.sh` gives PIE one that names it. [testing](/runbooks/testing.md)
 
 ## 2026-12-24
 * **Widget options and placement of Topside 0.12.1**, by the rules topside-raven places by. A child with a margin, or one that spans its parent up to a most width, stands in a `QtSlot`: Qt has no margin on a layout item, and works out a capped child's height at its parent's whole width, which cuts wrapped text short. A slot is never shown before it has a parent: a widget shown without one is a window, which Qt goes on treating as opaque, and it then leaves what it moved over unpainted. [overview](/overview.md)

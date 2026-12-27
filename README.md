@@ -72,6 +72,6 @@ Topside drives the Qt event loop. Close each window before taking the bridge off
 
 ## Testing
 
-The [testing runbook](.okf/runbooks/testing.md) covers the native dependencies and individual test files. [CI](.github/workflows/tests.yml) runs PHP 8.4, 8.5 and 8.6, both NTS and ZTS, on macOS Sequoia and on Ubuntu 24.04 for x86, Arm64 and 32-bit ARM. Ubuntu uses Xvfb and Openbox. The tests use POSI for pixel buffers, and epoll or kqueue for loop wakeups.
+The [testing runbook](.okf/runbooks/testing.md) covers the native dependencies and individual test files. [CI](.github/workflows/tests.yml) runs PHP 8.4, 8.5 and 8.6, both NTS and ZTS, on macOS Sequoia and on Ubuntu 24.04 for x86 and Arm64. Ubuntu uses Xvfb and Openbox. The tests use POSI for pixel buffers, and epoll or kqueue for loop wakeups.
 
 See [SECURITY.md](SECURITY.md) for private reporting and [LICENSE](LICENSE) for the MIT license.

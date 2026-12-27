@@ -56,11 +56,11 @@ Keep the canvas and drawing surface checks on a native platform. The offscreen p
 
 # CI
 
-Four jobs, each running PHP 8.4, 8.5 and 8.6 in NTS and ZTS. Each verifies the PHP and the native modules before resolving published dependencies, and runs every PHP and every file even after one fails.
+Three jobs, each running PHP 8.4, 8.5 and 8.6 in NTS and ZTS. Each verifies the PHP and the native modules before resolving published dependencies, and runs every PHP and every file even after one fails.
 
 | Job | Script | PHP | Extensions |
 |---|---|---|---|
 | Sequoia | [cells.sh](../../.github/scripts/cells.sh) | Homebrew, and `shivammathur/php` for ZTS | built by PIE 1.6 or later from their releases |
-| Noble 32, Noble Arm64, Noble x86 | [linux-cells.sh](../../.github/scripts/linux-cells.sh), in an `ubuntu:noble` container | packages.sury.org, and the php-io-extensions apt repository for ZTS | the php-io-extensions apt repository |
+| Noble Arm64, Noble x86 | [linux-cells.sh](../../.github/scripts/linux-cells.sh), in an `ubuntu:noble` container | packages.sury.org, and the php-io-extensions apt repository for ZTS | the php-io-extensions apt repository |
 
 Sequoia runs on the runner `RUNNER_MACOS_15` names, else on GitHub's `macos-15`, where pull requests always run. On main, the jobs are skipped only after verifying the latest default-branch push for the exact commit succeeded in this workflow. An uncertain result runs tests. Tags skip the workflow. Manual runs always request the full suite.
