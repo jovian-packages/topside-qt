@@ -25,7 +25,7 @@ sources:
 
 | Field | Value |
 |---|---|
-| Composer | `jovian/topside-qt` **0.12.0**, alias `dev-main` → `0.12.x-dev` |
+| Composer | `jovian/topside-qt` **0.12.1**, alias `dev-main` → `0.12.x-dev` |
 | PHP | `~8.4.27\|\|^8.5.12` |
 | Namespace | `Jovian\UIToolkits\Qt\` → `src/` |
 | Provider | `Providers\QtServiceProvider` (`extra.venusian.providers`) |
@@ -37,19 +37,19 @@ Split components only.[^composer]
 
 | Package | Why |
 |---|---|
-| `ext-qt` ^0.12.0 | the Qt bindings every call in `QtWindowingAPI` goes to |
-| `venusian-surface/contracts` ^0.12.0 | a `venusian/topside` component: the windowing and drawing contracts, value objects and states |
-| `venusian-surface/drawing` ^0.12.0 | a `venusian/topside` component: `PixelSurface`, `ShaderSurface` |
-| `venusian-surface/images` ^0.12.0 | the image bridge and decoded image lifecycle |
-| `venusian-surface/input` ^0.12.0 | the input manager and window event sinks |
-| `venusian-surface/toolkits` ^0.12.0 | a `venusian/topside` component: `ToolkitAPI`, `ToolkitLibraryConnectionBridge`, `Kit`, `ToolkitMailbox` |
-| `venusian-surface/windowing` ^0.12.0 | a `venusian/topside` component: the base classes the bridge, its API, its windows and any sleeper extend |
+| `ext-qt` ^0.12.2 | the Qt bindings every call in `QtWindowingAPI` goes to |
+| `venusian-surface/contracts` ^0.12.1 | a `venusian/topside` component: the windowing and drawing contracts, value objects and states |
+| `venusian-surface/drawing` ^0.12.1 | a `venusian/topside` component: `PixelSurface`, `ShaderSurface` |
+| `venusian-surface/images` ^0.12.1 | the image bridge and decoded image lifecycle |
+| `venusian-surface/input` ^0.12.1 | the input manager and window event sinks |
+| `venusian-surface/toolkits` ^0.12.1 | a `venusian/topside` component: `ToolkitAPI`, `ToolkitLibraryConnectionBridge`, `Kit`, `ToolkitMailbox` |
+| `venusian-surface/windowing` ^0.12.1 | a `venusian/topside` component: the base classes the bridge, its API, its windows and any sleeper extend |
 | `venusian-voyager/contracts` ^0.12.0 | a `venusian/framework` component: `FrameworkCore`, `LoopResource` |
 | `venusian-voyager/nuts-and-bolts` ^0.12.0 | a `venusian/framework` component: `ServiceProvider`, `device_os_family()` |
 
 Tests require ext-posi 0.12 for buffer allocation and readback. The loop tests need epoll on Linux or kqueue on macOS.
 
-The `venusian-surface/*` and `venusian-voyager/*` floor is 0.12.0, the line this package is promoted with.
+The `venusian-surface/*` floor is 0.12.1, whose widget options this package uses. The `venusian-voyager/*` floor is 0.12.0.
 
 # Classes
 

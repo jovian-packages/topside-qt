@@ -5,12 +5,16 @@ namespace Jovian\UIToolkits\Qt\UI;
 use Jovian\UIToolkits\Qt\UI\Concerns\DeletesItsWidget;
 use QLineEdit;
 use Surface\Toolkits\UI\TKTextInput;
+use Jovian\UIToolkits\Qt\Drawing\ThemeIcon;
 
 class QtTextInput extends TKTextInput
 {
     use DeletesItsWidget;
 
     protected QLineEdit $widget;
+
+    /** The search icon's action, while the field is a search field. */
+    protected ?\QAction $searching = null;
 
     public function native(): QLineEdit { return $this->widget; }
 
@@ -26,6 +30,22 @@ class QtTextInput extends TKTextInput
 
     protected function applyValue(string $value): void { $this->widget->setText($value); }
     protected function applyPlaceholder(?string $placeholder): void { $this->widget->setPlaceholderText($placeholder ?? ''); }
+    protected function applySecret(bool $secret): void { $this->widget->setEchoMode($secret ? QLineEdit\EchoMode::PASSWORD : QLineEdit\EchoMode::NORMAL); }
+    protected function applyBorderless(bool $borderless): void { $this->widget->setFrame(!$borderless); }
+
+    /** A search field has the theme's search icon at its leading end and a button that clears it. */
+    protected function applySearch(bool $search): void
+    {
+        $this->widget->setClearButtonEnabled($search);
+        if ($search && is_null($this->searching)) {
+            $icon = ThemeIcon::named('system-search-symbolic', ThemeIcon::ink(\QPalette\ColorRole::PLACEHOLDER_TEXT)) ?? \QIcon::fromTheme('system-search');
+            $this->searching = $this->widget->addAction($icon, QLineEdit\ActionPosition::LEADING_POSITION);
+        } elseif (!$search && !is_null($this->searching)) {
+            $this->widget->removeAction($this->searching);
+            $this->searching = null;
+        }
+    }
+
     protected function applyVisible(bool $visible): void { $this->widget->setVisible($visible); }
     protected function applyEnabled(bool $enabled): void { $this->widget->setEnabled($enabled); }
     protected function destroyNative(): void { $this->deleteWidget($this->widget); }

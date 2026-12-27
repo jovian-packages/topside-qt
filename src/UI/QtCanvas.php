@@ -70,6 +70,15 @@ class QtCanvas extends TKCanvas implements OutputsPixels
         return $this->pixels?->frame();
     }
 
+    /**
+     * Rounds the corners the pixels are painted within. A shader surface is a window of its own,
+     * whose corners Qt has no way to round.
+     */
+    public function round(?\Surface\Contracts\Toolkits\UI\Corners $corners): void
+    {
+        $this->pixels?->round($corners);
+    }
+
     protected function bootstrapNative(): void
     {
         $surface = $this->hosted();

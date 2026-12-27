@@ -21,7 +21,8 @@ class QtSpacer extends TKSpacer
     protected function bootstrapNative(): void
     {
         $this->widget = new QWidget();
-        $this->widget->setSizePolicy(QSizePolicy\Policy::EXPANDING, QSizePolicy\Policy::EXPANDING);
+        // Placed as it is attached: along a row it takes spare width, down a column spare height.
+        $this->widget->setSizePolicy(QSizePolicy\Policy::PREFERRED, QSizePolicy\Policy::PREFERRED);
     }
 
     protected function applyVisible(bool $visible): void

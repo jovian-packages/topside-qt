@@ -4,8 +4,10 @@ Build Qt 6 interfaces with [Venusian Topside](https://github.com/VenusianPHP/top
 
 ## Requirements
 
-- PHP `~8.4.27 || ^8.5.12`, including PHP 8.6, and Topside 0.12.
-- [ext-qt](https://github.com/php-io-extensions/qt) `^0.12.0` with Qt 6.4 or later, including Multimedia and WebEngine.
+- PHP `~8.4.27 || ^8.5.12`, including PHP 8.6, and Topside 0.12.1 or later in 0.12.
+- [ext-qt](https://github.com/php-io-extensions/qt) `^0.12.2` with Qt 6.4 or later, including Multimedia and WebEngine.
+- On Linux, Qt's SVG plugin (`libqt6svg6` on Debian and Ubuntu), for the icons a button, a dropdown, a search field and the media controls name from the desktop's theme. Most themes are SVG; without the plugin those icons are blank.
+- On GNOME, a PHP without `ext-gtk`. Qt reads the desktop's colours through GTK 3, which cannot share a process with the GTK 4 that extension loads.
 - A desktop session for windows. Voyager uses `ext-epoll` on Linux or `ext-kqueue` on macOS to give Qt a loop descriptor. Optional `ext-appkit` removes the Dock icon on shutdown.
 
 ## Install
@@ -25,11 +27,11 @@ brew install qt pkgconf vulkan-headers php-io-extensions/tap/php8.4-kqueue
 pie install php-io-extensions/qt
 ```
 
-Check that the application CLI loads Qt 0.12.x. Once the package is available through Composer, install it in the Topside application.
+Check that the application CLI loads Qt 0.12.2 or later in 0.12. Once the package is available through Composer, install it in the Topside application.
 
 ```bash
 php --ri qt
-composer require jovian/topside-qt:^0.12.0
+composer require jovian/topside-qt:^0.12.1
 ```
 
 ## Use
@@ -70,6 +72,6 @@ Topside drives the Qt event loop. Close each window before taking the bridge off
 
 ## Testing
 
-The [testing runbook](.okf/runbooks/testing.md) covers the native dependencies and individual test files. [CI](.github/workflows/tests.yml) runs PHP 8.4, 8.5 and 8.6 on Ubuntu 24.04 with Xvfb and Openbox. The tests use POSI for pixel buffers and epoll for loop wakeups.
+The [testing runbook](.okf/runbooks/testing.md) covers the native dependencies and individual test files. [CI](.github/workflows/tests.yml) runs PHP 8.4, 8.5 and 8.6, both NTS and ZTS, on macOS Sequoia and on Ubuntu 24.04 for x86, Arm64 and 32-bit ARM. Ubuntu uses Xvfb and Openbox. The tests use POSI for pixel buffers, and epoll or kqueue for loop wakeups.
 
 See [SECURITY.md](SECURITY.md) for private reporting and [LICENSE](LICENSE) for the MIT license.

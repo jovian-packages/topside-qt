@@ -33,7 +33,7 @@ done
 
 # Full Linux run
 
-Use the dependencies in [tests.yml](../../.github/workflows/tests.yml). Xvfb supplies an X11 display for the native handles. Openbox manages focus. Qt Multimedia needs codecs for the bundled MP4 and generated WAV. Install the GStreamer base, good, bad, libav and PulseAudio plugins plus pulseaudio and pulseaudio-utils. The private null sink lets muted audio play without a sound card. The widgets test uses a blank WebEngine view and muted players. Run as an ordinary user.
+Use the dependencies in [linux-cells.sh](../../.github/scripts/linux-cells.sh). Xvfb supplies an X11 display for the native handles. Openbox manages focus. Qt Multimedia needs codecs for the bundled MP4 and generated WAV. Install the GStreamer base, good, bad, libav and PulseAudio plugins plus pulseaudio and pulseaudio-utils. The private null sink lets muted audio play without a sound card. The widgets test uses a blank WebEngine view and muted players. Run as an ordinary user.
 
 ```bash
 export QT_QPA_PLATFORM=xcb LIBGL_ALWAYS_SOFTWARE=1
@@ -56,4 +56,11 @@ Keep the canvas and drawing surface checks on a native platform. The offscreen p
 
 # CI
 
-Three Ubuntu 24.04 jobs cover PHP 8.4, 8.5 and 8.6. Each verifies the PHP series and native modules before resolving published dependencies. On main, each job skips setup and testing only after verifying the latest default-branch push for the exact commit succeeded in this workflow. An uncertain result runs tests. Tags skip the workflow. Manual runs always request the full suite.
+Four jobs, each running PHP 8.4, 8.5 and 8.6 in NTS and ZTS. Each verifies the PHP and the native modules before resolving published dependencies, and runs every PHP and every file even after one fails.
+
+| Job | Script | PHP | Extensions |
+|---|---|---|---|
+| Sequoia | [cells.sh](../../.github/scripts/cells.sh) | Homebrew, and `shivammathur/php` for ZTS | built by PIE 1.6 or later from their releases |
+| Noble 32, Noble Arm64, Noble x86 | [linux-cells.sh](../../.github/scripts/linux-cells.sh), in an `ubuntu:noble` container | packages.sury.org, and the php-io-extensions apt repository for ZTS | the php-io-extensions apt repository |
+
+Sequoia runs on the runner `RUNNER_MACOS_15` names, else on GitHub's `macos-15`, where pull requests always run. On main, the jobs are skipped only after verifying the latest default-branch push for the exact commit succeeded in this workflow. An uncertain result runs tests. Tags skip the workflow. Manual runs always request the full suite.

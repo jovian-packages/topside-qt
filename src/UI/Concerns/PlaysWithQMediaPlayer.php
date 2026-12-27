@@ -11,6 +11,7 @@ use QRectF;
 use QSizeF;
 use QTimer;
 use QStyle;
+use Jovian\UIToolkits\Qt\Drawing\ThemeIcon;
 use QFrame;
 use QSlider;
 use QWidget;
@@ -323,10 +324,12 @@ trait PlaysWithQMediaPlayer
 
         try {
             $style = $this->bar->style();
-            $this->playButton->setIcon($style->standardIcon(
+            // The desktop theme's own media icons in the bar's text colour, else the style's.
+            $ink = ThemeIcon::ink(\QPalette\ColorRole::WINDOW_TEXT);
+            $this->playButton->setIcon(ThemeIcon::named($this->toldPlaying ? 'media-playback-pause-symbolic' : 'media-playback-start-symbolic', $ink) ?? $style->standardIcon(
                 $this->toldPlaying ? QStyle\StandardPixmap::MEDIA_PAUSE : QStyle\StandardPixmap::MEDIA_PLAY,
             ));
-            $this->muteButton->setIcon($style->standardIcon(
+            $this->muteButton->setIcon(ThemeIcon::named($this->muted ? 'audio-volume-muted-symbolic' : 'audio-volume-high-symbolic', $ink) ?? $style->standardIcon(
                 $this->muted ? QStyle\StandardPixmap::MEDIA_VOLUME_MUTED : QStyle\StandardPixmap::MEDIA_VOLUME,
             ));
             $this->loudness->setValue((int) round($this->volume * 100));

@@ -5,7 +5,10 @@ use Voyager\Config\Repository;
 use Voyager\Core\RenderedInstance;
 use Surface\NutsAndBolts\Color;
 use Surface\Contracts\Toolkits\UI\CollectionItem;
+use Surface\Contracts\Toolkits\UI\Alignment;
 use Surface\Contracts\Toolkits\UI\Corners;
+use Surface\Contracts\Toolkits\UI\Fill;
+use Surface\Contracts\Toolkits\UI\Insets;
 use Surface\Contracts\Toolkits\UI\ListRow;
 use Surface\Contracts\Toolkits\UI\Size;
 use Surface\Contracts\Toolkits\UI\Style;
@@ -148,6 +151,50 @@ it('builds every registered Qt primitive, reads values back natively, raises mai
         $dd->setSelected(0);
         $tabs->setSelected(1);
         $windowBridge->commit(0.05);
+
+        // Placement: a margin is kept around a child, and one that fills up to a most width is held
+        // to it at the side its align gives, with its wrapped text whole.
+        $placed = $root->column('placed');
+        $placed->setStyle(Style::empty()->withFill(Fill::HORIZONTAL)->withMinSize(new Size(400, 0)));
+        $inset = $placed->label('inset', 'Inset');
+        $inset->setStyle(Style::empty()->withMargin(new Insets(12, 6, 4, 10)));
+        $capped = $placed->label('capped', str_repeat('Wrapped to a width of its own. ', 12));
+        $capped->setStyle(Style::empty()->withFill(Fill::HORIZONTAL)->withAlign(Alignment::parse('center'))->withMaxSize(new Size(200, 0))->withWrap(true));
+        $shaped = $placed->overlay('shaped');
+        $shaped->setStyle(Style::empty()->withFill(Fill::HORIZONTAL)->withAspectRatio(4.0));
+        $even = $placed->row('even')->setHomogeneous(true);
+        $first = $even->label('first', 'A');
+        $second = $even->label('second', 'A longer label than the first');
+        $cut = $placed->label('cut', str_repeat('Cut to the width it is given. ', 12))->setTruncated(true);
+        $windowBridge->commit(0.1);
+
+        $wide = $placed->native()->width();
+        $slot = $capped->native()->parentWidget();
+        expect($inset->native()->geometry()->x())->toBe(10)
+            ->and($inset->native()->geometry()->y())->toBe(12)
+            ->and($inset->native()->parentWidget()->width())->toBe($wide)
+            ->and($capped->native()->width())->toBe(200)
+            ->and(abs($capped->native()->geometry()->x() - intdiv($slot->width() - 200, 2)))->toBeLessThanOrEqual(1)
+            ->and($capped->native()->height())->toBeGreaterThan(5 * (int) (new QFontMetricsF($capped->native()->font()))->lineSpacing())
+            ->and($shaped->native()->height())->toBe((int) round($shaped->native()->width() / 4.0))
+            ->and(abs($first->native()->width() - $second->native()->width()))->toBeLessThanOrEqual(1)
+            ->and($cut->text())->toEndWith('given. ')
+            ->and($cut->native()->text())->toEndWith('…')
+            ->and($cut->native()->width())->toBeLessThanOrEqual($wide);
+
+        // A hidden child's slot is hidden with it, and a margin taken away takes the slot with it.
+        $inset->hide();
+        expect($inset->native()->parentWidget()->isVisible())->toBeFalse();
+        $inset->show();
+        $inset->setStyle(Style::empty());
+        expect($inset->native()->parentWidget())->toBe($placed->native());
+
+        // A paste with nothing copied leaves the text as it is; what is on the clipboard is not touched.
+        if (QApplication::clipboard()->text() === '') {
+            QCoreApplication::sendEvent($area->native(), new QKeyEvent(QEvent\Type::KEY_PRESS, Qt\Key::V->value, 0x04000000));
+            expect($area->native()->toPlainText())->toBe('body');
+        }
+        $placed->remove();
         $echoed = array_map(static fn(object $m): string => $m::class, $toolkitBridge->mailbox()->drain());
         expect(array_values(array_intersect($echoed, [TextChanged::class, SelectionChanged::class, RowSelected::class, TabSelected::class])))->toBe([])
             ->and($input->native()->text())->toBe('updated')
@@ -270,8 +317,8 @@ it('builds every registered Qt primitive, reads values back natively, raises mai
         };
         $until($video, VideoPlaying::class);
         // The length can come a moment after it begins to play.
-        for ($turn = 0; $turn < 50 && is_null($video->duration()); $turn++) {
-            $windowBridge->commit(0.01);
+        for ($turn = 0; $turn < 500 && is_null($video->duration()); $turn++) {
+            $windowBridge->commit(0.02);
         }
         $bar = array_values(array_filter($video->native()->children(), static fn(object $c): bool => $c::class === QWidget::class))[0];
         $play = array_values(array_filter($bar->children(), static fn(object $c): bool => $c instanceof QToolButton))[0];

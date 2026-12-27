@@ -26,6 +26,8 @@ class QtSegmentedControl extends TKSegmentedControl
         $this->widget = new QWidget();
         $this->layout = new QHBoxLayout($this->widget);
         $this->layout->setSpacing(0);
+        // The control is its segments alone: Qt's own margin around a layout is not part of it.
+        $this->layout->setContentsMargins(0, 0, 0, 0);
         $this->applySegments($this->segments);
     }
 
@@ -40,6 +42,8 @@ class QtSegmentedControl extends TKSegmentedControl
         foreach ($segments as $index => $label) {
             $btn = new QPushButton($label);
             $btn->setCheckable(true);
+            // Dark styles draw a pressed button hardly darker than its neighbors, so the chosen segment has the desktop's own highlight.
+            $btn->setStyleSheet('QPushButton:checked { background-color: palette(highlight); color: palette(highlighted-text); }');
             $btn->setChecked($index === $this->selected);
             \QObject::connect($btn, 'clicked(bool)', function () use ($index): void {
                 $this->applySelected($index);

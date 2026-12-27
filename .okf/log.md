@@ -1,5 +1,18 @@
 # jovian/topside-qt Update Log
 
+## 2026-12-26
+* **0.12.1**. Requires `venusian/topside` ^0.12.1 for the suite.
+* **CI** is four jobs with every PHP inside each: Sequoia, and Noble on 32-bit ARM, Arm64 and x86. Extensions come from PIE on Sequoia and from apt on Noble. `php-config` of the `shivammathur/php` 8.4 and 8.5 ZTS kegs names its PHP binary `NONE`, which PIE refuses, so `cells.sh` gives PIE one that names it. [testing](/runbooks/testing.md)
+
+## 2026-12-24
+* **Widget options and placement of Topside 0.12.1**, by the rules topside-raven places by. A child with a margin, or one that spans its parent up to a most width, stands in a `QtSlot`: Qt has no margin on a layout item, and works out a capped child's height at its parent's whole width, which cuts wrapped text short. A slot is never shown before it has a parent: a widget shown without one is a window, which Qt goes on treating as opaque, and it then leaves what it moved over unpainted. [overview](/overview.md)
+* **Aspect ratio** through ext-qt's `QHeightForWidthWidget`, an item under the widget's own content. Qt asks a widget itself for its height for a width only while it has no layout. A row or a column cannot be shaped; that is logged once.
+* **Scroll view**: a content widget of its own stacks every child. A `QScrollArea` deletes the widget it had when given another. Its size is reported when it is resized as well as scrolled.
+* **Transitions**: move-right animates `pos`; a slide gives the most height back at its end and a fade removes its effect.
+* **Theme icons** are drawn in the text's colour when their name ends in `-symbolic` (`Drawing/ThemeIcon`), and need Qt's SVG plugin. Pictures and pixel canvases round their own corners (`Drawing/RoundedCorners`).
+* **Text area**: a paste with nothing copied is stopped before Qt 6.4 on Linux, which ends the process on it.
+* Requires `ext-qt` ^0.12.2 and `venusian-surface/*` ^0.12.1. All 13 test files passed on gamingpc (Ubuntu 24.04, Qt 6.4.2, PHP 8.4 ZTS). The video length in `QtToolkitWidgetsTest` is now waited for as long as playing is: Qt 6.4 with GStreamer reports it 0.4 s in.
+
 ## 2026-12-21
 * **Muted playback in CI** now uses a private PulseAudio null sink and the GStreamer parser plugins. The Qt widget file passed all 75 assertions on fnk with PHP 8.4, 8.5 and 8.6. The Pi uses Qt 6.8 with FFmpeg. GStreamer separately played the same MP4 through the private sink. The Ubuntu Qt 6.4 run remains to be verified.
 * **Qt test setup** now uses three Ubuntu jobs, Qt, POSI, epoll and Xvfb with Openbox. All 13 files passed on Debian 13 with PHP 8.4.29 and Qt 6.8.2 (36 tests, 332 assertions). Five windowless files passed on macOS with PHP 8.4, 8.5 and 8.6 (19 tests, 51 assertions per version). See [testing](runbooks/testing.md).

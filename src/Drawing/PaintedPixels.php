@@ -28,6 +28,8 @@ class PaintedPixels
     /** The frame the widget paints, this object's own copy; null until pixels are first shown. */
     private ?QImage $shown = null;
 
+    private ?\Surface\Contracts\Toolkits\UI\Corners $corners = null;
+
     public function __construct(?QWidget $parent = null)
     {
         $this->widget = new QPaintWidget(fn (QPainter $painter, QRect $rect) => $this->paint($painter, $rect), $parent);
@@ -84,6 +86,13 @@ class PaintedPixels
         return null;
     }
 
+    /** Rounds the corners the frame is painted within, each by its own radius; null leaves them square. */
+    public function round(?\Surface\Contracts\Toolkits\UI\Corners $corners): void
+    {
+        $this->corners = RoundedCorners::none($corners) ? null : $corners;
+        $this->widget->repaint((new QRegion())->united(new QRect(0, 0, $this->widget->width(), $this->widget->height())));
+    }
+
     /**
      * Lets go of the frame; the widget paints nothing of it after.
      */
@@ -107,6 +116,10 @@ class PaintedPixels
                 (int) ceil($rect->height() * $scale),
             );
 
+            if (!is_null($this->corners)) {
+                $painter->setRenderHint(QPainter\RenderHint::ANTIALIASING);
+                $painter->setClipPath(RoundedCorners::path($this->widget->width(), $this->widget->height(), $this->corners));
+            }
             $painter->drawImage($rect, $this->shown, $source);
         }
     }
