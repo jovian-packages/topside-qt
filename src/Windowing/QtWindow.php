@@ -19,14 +19,20 @@ use Surface\Contracts\Drawing\DrawingSurface;
 use Surface\Contracts\Drawing\SurfaceBacking;
 use Surface\Contracts\Drawing\SurfaceGeometry;
 use Surface\Contracts\Windowing\WindowOptions;
+use Surface\Contracts\Windowing\Display;
+use Surface\Contracts\Windowing\WindowMode;
+use Surface\Contracts\Windowing\ChangesWindowMode;
 use Surface\Contracts\Windowing\MixedFunctionWindow;
 use Surface\Contracts\Windowing\StateMachines\HybridWindowState;
 use Surface\Contracts\Windowing\StateMachines\ProvisioningStatus;
 use Surface\Contracts\Windowing\StateMachines\StagedWindowState;
 use Surface\Contracts\Windowing\StateMachines\WindowState;
 
-class QtWindow extends Window implements MixedFunctionWindow, OutputsPixels
+class QtWindow extends Window implements MixedFunctionWindow, OutputsPixels, ChangesWindowMode
 {
+    /** The mode asked for when the window was last taken over a whole display: borderless or full screen. */
+    private WindowMode $over = WindowMode::FULL_SCREEN;
+
     protected ?QWidget $window = null;
 
     protected ?QEventFilter $closeFilter = null;
@@ -160,6 +166,7 @@ class QtWindow extends Window implements MixedFunctionWindow, OutputsPixels
             {
                 $this->window = null;
                 $this->stage = null;
+                $this->over = WindowMode::FULL_SCREEN;
                 $this->unprovisioned();
             }
             else
@@ -196,6 +203,79 @@ class QtWindow extends Window implements MixedFunctionWindow, OutputsPixels
         }
 
         return $handles !== [];
+    }
+
+    /**
+     * The display Qt has the window on, staged or opened by a toolkit; null while it is not up, and
+     * while Qt has it on no screen.
+     */
+    public function display(): ?Display
+    {
+        return is_null($this->window) ? null : $this->api()->displayOf($this->window);
+    }
+
+    /**
+     * Asks Qt for the mode. Qt has one way to take a window over a whole display: its full screen,
+     * which the window system carries out as a bare window over the display, and which leaves the
+     * display in its own mode. So borderless and full screen are the same call here, and mode()
+     * answers the one that was asked for. Laying a window bare by changing its flags is not used:
+     * Qt makes the window again for it, and the window system then places it where it chooses.
+     *
+     * A display that is named is moved onto first, as a plain window. The window's size follows over
+     * the next turns, and its surface is reshaped as it does.
+     */
+    public function setMode(WindowMode $mode, ?Display $display = null): bool
+    {
+        if (is_null($this->window)) {
+            $this->bridge->logFailure("Window [{$this->name}] was not taken to [{$mode->value}]: it is not up.");
+
+            return false;
+        }
+
+        $over = $mode !== WindowMode::WINDOWED;
+        $elsewhere = !is_null($display) && ($this->display()?->id !== $display->id);
+
+        if ($this->window->isFullScreen() && (!$over || $elsewhere)) {
+            $this->window->showNormal();
+        }
+
+        if ($elsewhere) {
+            $this->api()->moveOnto($this->window, $display);
+        }
+
+        if ($over) {
+            $this->over = $mode;
+
+            if (!$this->window->isFullScreen()) {
+                $this->window->showFullScreen();
+            }
+        }
+
+        return true;
+    }
+
+    public function resize(int $width, int $height): bool
+    {
+        if (is_null($this->window) || $this->window->isFullScreen() || ($width < 1) || ($height < 1)) {
+            return false;
+        }
+
+        $this->window->resize($width, $height);
+
+        return true;
+    }
+
+    /**
+     * Windowed until Qt says the window is full screen; then the mode that was asked for when it was
+     * taken there, and full screen when the window system took it there unasked.
+     */
+    protected function readMode(): ?WindowMode
+    {
+        return match (true) {
+            is_null($this->window) => null,
+            $this->window->isFullScreen() => $this->over,
+            default => WindowMode::WINDOWED,
+        };
     }
 
     protected function applyTitle(string $title): void

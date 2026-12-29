@@ -17,6 +17,7 @@ use Surface\Contracts\Drawing\SurfaceBacking;
 use Surface\Contracts\Drawing\SurfaceGeometry;
 use Jovian\UIToolkits\Qt\Drawing\PaintedPixels;
 use Jovian\UIToolkits\Qt\Windowing\QtWindowingAPI;
+use Jovian\UIToolkits\Qt\UI\Concerns\HearsPeople;
 use Jovian\UIToolkits\Qt\UI\Concerns\DeletesItsWidget;
 
 /**
@@ -36,6 +37,7 @@ use Jovian\UIToolkits\Qt\UI\Concerns\DeletesItsWidget;
 class QtCanvas extends TKCanvas implements OutputsPixels
 {
     use DeletesItsWidget;
+    use HearsPeople;
 
     protected QWidget $widget;
 
@@ -178,6 +180,7 @@ class QtCanvas extends TKCanvas implements OutputsPixels
 
     protected function destroyNative(): void
     {
+        $this->hearNobody();
         $this->stage = null;
         $this->pixels?->release();
         $this->pixels = null;

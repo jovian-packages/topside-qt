@@ -3,6 +3,7 @@
 namespace Jovian\UIToolkits\Qt\Toolkits;
 
 use Closure;
+use IntlDatePatternGenerator;
 use QCursor;
 use QDesktopServices;
 use QEvent;
@@ -22,20 +23,32 @@ use QVBoxLayout;
 use QWidget;
 use Qt\AlignmentFlag;
 use Qt\CursorShape;
+use WeakMap;
 use Surface\Toolkits\ToolkitAPI;
 use Surface\Toolkits\ToolkitLibraryConnectionBridge;
+use Surface\Toolkits\Menus\Menu;
+use Surface\Contracts\Toolkits\Clipboard;
+use Surface\Contracts\Toolkits\Trash;
 use Surface\Contracts\Toolkits\Dialogs\Alert;
+use Surface\Contracts\Toolkits\Dialogs\NativeDialog;
+use Surface\Contracts\Toolkits\Dialogs\OpenKind;
+use Surface\Contracts\Toolkits\Dialogs\OpenRequest;
 use Surface\Contracts\Toolkits\Dialogs\SaveRequest;
+use Surface\Contracts\Windowing\Appearance;
 use Surface\Contracts\Toolkits\UI\Cursor;
 use Surface\Contracts\Toolkits\UI\Fill;
 use Surface\Contracts\Toolkits\UI\Align;
+use Jovian\UIToolkits\Qt\Menus\QtContextMenu;
 use Jovian\UIToolkits\Qt\UI\QtRow;
 use Jovian\UIToolkits\Qt\UI\QtScrollView;
 use Jovian\UIToolkits\Qt\UI\QtColumn;
 use Jovian\UIToolkits\Qt\UI\QtImage;
 use Jovian\UIToolkits\Qt\UI\QtCanvas;
 use Jovian\UIToolkits\Qt\UI\QtButton;
+use Jovian\UIToolkits\Qt\UI\QtLabel;
+use Jovian\UIToolkits\Qt\UI\QtScrollBar;
 use Jovian\UIToolkits\Qt\UI\QtSlot;
+use Jovian\UIToolkits\Qt\UI\Concerns\DeletesItsWidget;
 use Surface\Contracts\Toolkits\UI\Insets;
 use Jovian\UIToolkits\Qt\UI\QtOverlay;
 use Surface\Contracts\Toolkits\UI\TKRow;
@@ -52,6 +65,8 @@ use Surface\Contracts\Windowing\MixedFunctionWindow;
 
 class QtToolkitAPI extends ToolkitAPI
 {
+    use DeletesItsWidget;
+
     /** @var array<string, QEventFilter> */
     protected array $clickWatchers = [];
 
@@ -82,6 +97,32 @@ class QtToolkitAPI extends ToolkitAPI
     /** @var array<string, string> style sheet declarations of a widget's own look, under what its style adds, by its primitive's uuid */
     protected array $looks = [];
 
+    protected QtAppearance $appearance;
+
+    /** @var WeakMap<QWidget, true> the windows that have content */
+    protected WeakMap $windows;
+
+    /** What the application's own style sheet says, once it has been read. */
+    protected ?string $appCss = null;
+
+    /** @var array<string, Closure> what stops watching each window's appearance, by the window's name */
+    protected array $appearanceWatches = [];
+
+    protected ?QtContextMenu $contextMenu = null;
+
+    protected QtFileDrops $fileDrops;
+
+    /**
+     * @param string|null $stylesheet a file of Qt's style sheets for the application's widgets, over the style
+     */
+    public function __construct(
+        protected readonly ?string $stylesheet = null,
+    ) {
+        $this->appearance = new QtAppearance();
+        $this->windows = new WeakMap();
+        $this->fileDrops = new QtFileDrops();
+    }
+
     public function mountRootContent(MixedFunctionWindow $window, TKColumn $content): void
     {
         $nativeWindow = $window->nativeWindow();
@@ -93,7 +134,16 @@ class QtToolkitAPI extends ToolkitAPI
             $layout->setContentsMargins(0, 0, 0, 0);
             $layout->setSpacing(0);
             $layout->addWidget($nativeWidget);
+
+            $this->windows[$nativeWindow] = true;
+            $this->dress($nativeWindow);
         }
+    }
+
+    /** What a widget holds is drawn by its style sheet too. */
+    private function dress(QWidget $window): void
+    {
+        $window->setStyleSheet($this->appCss ??= is_null($this->stylesheet) ? '' : (string) file_get_contents($this->stylesheet));
     }
 
     public function unmountRootContent(MixedFunctionWindow $window, TKColumn $content): void
@@ -114,7 +164,7 @@ class QtToolkitAPI extends ToolkitAPI
             return;
         }
 
-        if ($style->fill !== $before->fill || $style->align != $before->align || $style->maxSize != $before->maxSize || $style->wrap !== $before->wrap || $style->margin != $before->margin) {
+        if ($style->fill !== $before->fill || $style->align != $before->align || $style->maxSize != $before->maxSize || $style->wrap !== $before->wrap || $style->margin != $before->margin || $style->minSize != $before->minSize) {
             $this->place($primitive);
             // What holds it may now take the room along its axis, or no longer.
             $parent = $primitive->parent();
@@ -126,7 +176,10 @@ class QtToolkitAPI extends ToolkitAPI
         if ($style->minSize !== $before->minSize) {
             $w = $style->minSize?->width ?? 0;
             $h = $style->minSize?->height ?? 0;
-            $widget->setMinimumSize($w, $h);
+            $primitive instanceof QtButton ? $primitive->holdSize($w, $h) : $widget->setMinimumSize($w, $h);
+            if ($primitive instanceof QtLabel) {
+                $primitive->settle();
+            }
         }
 
         if ($style->maxSize !== $before->maxSize) {
@@ -164,10 +217,9 @@ class QtToolkitAPI extends ToolkitAPI
             $widget->setToolTip($style->tooltip ?? '');
         }
 
-        if ($style->cursor !== $before->cursor && !is_null($style->cursor)) {
-            $widget->setCursor(new QCursor(
-                $style->cursor === Cursor::POINTER ? CursorShape::POINTING_HAND_CURSOR : CursorShape::ARROW_CURSOR,
-            ));
+        if ($style->cursor !== $before->cursor) {
+            $shape = self::cursorShape($style->cursor);
+            is_null($shape) ? $widget->unsetCursor() : $widget->setCursor(new QCursor($shape));
         }
 
         if ($primitive instanceof QtImage || $primitive instanceof QtCanvas) {
@@ -188,7 +240,7 @@ class QtToolkitAPI extends ToolkitAPI
 
         $this->applyStyleSheet($primitive->uuid(), $widget, $style);
 
-        if ($primitive instanceof QtButton && !($style->color?->equals($before->color) ?? is_null($before->color))) {
+        if ($primitive instanceof QtButton && ($style->font != $before->font || !($style->color?->equals($before->color) ?? is_null($before->color)))) {
             $primitive->inkIcon();
         }
     }
@@ -298,6 +350,212 @@ class QtToolkitAPI extends ToolkitAPI
         $this->clickWatchers[$uuid] = $filter;
     }
 
+    public function watchFileDrops(TKPrimitive $primitive, bool $watching): void
+    {
+        $widget = $primitive->native();
+
+        if ($widget instanceof QWidget) {
+            $watching ? $this->fileDrops->accept($primitive, $widget) : $this->fileDrops->forget($primitive, $widget);
+        }
+    }
+
+    public function applyAppearance(MixedFunctionWindow $window, Appearance $appearance): bool
+    {
+        $before = $this->appearance->shown();
+        $isApplied = $this->appearance->apply($appearance);
+
+        if ($this->appearance->shown() !== $before) {
+            // Widgets that are drawn by a style sheet keep the colours they had until they are given it again.
+            foreach ($this->windows as $dressed => $true) {
+                $this->dress($dressed);
+            }
+        }
+
+        return $isApplied;
+    }
+
+    public function shownAppearance(MixedFunctionWindow $window): ?Appearance
+    {
+        return $this->appearance->shown();
+    }
+
+    public function watchAppearance(MixedFunctionWindow $window, ?Closure $changed): void
+    {
+        $stop = $this->appearanceWatches[$window->name()] ?? null;
+        unset($this->appearanceWatches[$window->name()]);
+
+        if (!is_null($stop)) {
+            $stop();
+        }
+
+        $nativeWindow = $window->nativeWindow();
+
+        if (!is_null($changed) && $nativeWindow instanceof QWidget) {
+            $this->appearanceWatches[$window->name()] = $this->appearance->watch($nativeWindow, function () use ($nativeWindow, $changed): void {
+                $this->dress($nativeWindow);
+                $changed();
+            });
+        }
+    }
+
+    public function bringForward(MixedFunctionWindow $window): bool
+    {
+        $nativeWindow = $window->nativeWindow();
+
+        if (!$nativeWindow instanceof QWidget) {
+            return false;
+        }
+
+        $nativeWindow->show();
+        $nativeWindow->raise();
+        $nativeWindow->activateWindow();
+
+        return true;
+    }
+
+    public function clipboard(): ?Clipboard
+    {
+        return QtClipboard::ofApplication();
+    }
+
+    public function trash(): ?Trash
+    {
+        return new QtTrash();
+    }
+
+    /**
+     * The way the person's own language writes a date and a time, from the locale the desktop started the
+     * application in.
+     */
+    public function datePattern(string $fields): ?string
+    {
+        if (!class_exists(IntlDatePatternGenerator::class)) {
+            return null;
+        }
+
+        $locale = array_find(
+            [getenv('LC_ALL'), getenv('LC_TIME'), getenv('LANG')],
+            static fn (string|false $named): bool => is_string($named) && !in_array($named, ['', 'C', 'POSIX', 'C.UTF-8'], true),
+        ) ?? 'en_US';
+
+        return new IntlDatePatternGenerator(explode('.', $locale)[0])->getBestPattern($fields) ?: null;
+    }
+
+    public static function cursorShape(?Cursor $cursor): ?CursorShape
+    {
+        return match ($cursor) {
+            null, Cursor::DEFAULT => null,
+            Cursor::POINTER => CursorShape::POINTING_HAND_CURSOR,
+            Cursor::TEXT => CursorShape::I_BEAM_CURSOR,
+            Cursor::RESIZE_HORIZONTAL => CursorShape::SIZE_HOR_CURSOR,
+            Cursor::RESIZE_VERTICAL => CursorShape::SIZE_VER_CURSOR,
+            Cursor::NOT_ALLOWED => CursorShape::FORBIDDEN_CURSOR,
+        };
+    }
+
+    /**
+     * Qt's dialog picks files or a folder, and one folder at a time.
+     */
+    public function canOpen(OpenRequest $request): bool
+    {
+        return $request->choose === OpenKind::FILES || ($request->choose === OpenKind::FOLDERS && !$request->several);
+    }
+
+    public function showOpenDialog(MixedFunctionWindow $window, OpenRequest $request, Closure $answered): void
+    {
+        $dialog = $this->fileDialog($window, $request->title, $request->folder);
+        $dialog->setFileMode(match (true) {
+            $request->choose === OpenKind::FOLDERS => QFileDialog\FileMode::DIRECTORY,
+            $request->several => QFileDialog\FileMode::EXISTING_FILES,
+            default => QFileDialog\FileMode::EXISTING_FILE,
+        });
+
+        if ($request->choose === OpenKind::FOLDERS) {
+            $dialog->setOption(QFileDialog\Option::SHOW_DIRS_ONLY);
+        } elseif ($request->extensions !== []) {
+            $dialog->setNameFilters([implode(' ', array_map(static fn (string $extension): string => "*.{$extension}", $request->extensions))]);
+        }
+
+        \QObject::connect($dialog, 'finished(int)', function (int $result) use ($dialog, $request, $answered): void {
+            $files = $result !== 0 ? $dialog->selectedFiles() : [];
+            $this->deleteWidgetSoon($dialog);
+            $answered($request->several ? ($files === [] ? null : $files) : $files[0] ?? null);
+        });
+        $dialog->open();
+    }
+
+    private function fileDialog(MixedFunctionWindow $window, ?string $title, ?string $folder): QFileDialog
+    {
+        $nativeWindow = $window->nativeWindow();
+        $dialog = new QFileDialog($nativeWindow instanceof QWidget ? $nativeWindow : null);
+
+        if (!is_null($title)) {
+            $dialog->setWindowTitle($title);
+        }
+
+        if (!is_null($folder)) {
+            $dialog->setDirectory($folder);
+        }
+
+        return $dialog;
+    }
+
+    public function makeDialog(MixedFunctionWindow $window, TKColumn $content): ?NativeDialog
+    {
+        $over = $window->nativeWindow();
+        $widget = $content->native();
+
+        return $over instanceof QWidget && $widget instanceof QWidget
+            ? new QtDialog($over, $content, $widget, $this->pressButton(...))
+            : null;
+    }
+
+    public function pressButton(TKPrimitive $in, Closure $wanted): bool
+    {
+        if (!$in->isVisible() || !$in->isEnabled()) {
+            return false;
+        }
+
+        if ($in instanceof QtButton && $wanted($in->role())) {
+            $in->native()->click();
+
+            return true;
+        }
+
+        return $in instanceof TKPrimitiveGroup && array_any($in->children(), fn (TKPrimitive $child): bool => $this->pressButton($child, $wanted));
+    }
+
+    public function showContextMenu(TKPrimitive $on, Menu $menu, float $x, float $y, Closure $answered): bool
+    {
+        $widget = $on->native();
+
+        if (!$widget instanceof QWidget || !$widget->isVisible()) {
+            return false;
+        }
+
+        $this->contextMenu = $opening = new QtContextMenu($menu, $widget, $x, $y, function (?string $id, ?string $option) use (&$opening, $answered): void {
+            if ($this->contextMenu === $opening) {
+                $this->contextMenu = null;
+            }
+
+            $answered($id, $option);
+        });
+        $opening->open();
+
+        return true;
+    }
+
+    public function closeContextMenu(): void
+    {
+        $this->contextMenu?->cancel();
+        $this->contextMenu = null;
+    }
+
+    public function contextMenu(): ?QtContextMenu
+    {
+        return $this->contextMenu;
+    }
+
     public function openLink(string $url): bool
     {
         return QDesktopServices::openUrl(new QUrl($url));
@@ -305,17 +563,14 @@ class QtToolkitAPI extends ToolkitAPI
 
     public function showSaveDialog(MixedFunctionWindow $window, SaveRequest $request, Closure $answered): void
     {
-        $nativeWindow = $window->nativeWindow();
-        $dialog = new QFileDialog($nativeWindow instanceof QWidget ? $nativeWindow : null);
+        $dialog = $this->fileDialog($window, $request->title, $request->folder);
         $dialog->setAcceptMode(QFileDialog\AcceptMode::ACCEPT_SAVE);
-        if (!is_null($request->title)) {
-            $dialog->setWindowTitle($request->title);
-        }
         if ($request->name !== '') {
             $dialog->selectFile($request->name);
         }
-        \QObject::connect($dialog, 'finished(int)', static function (int $result) use ($dialog, $answered): void {
+        \QObject::connect($dialog, 'finished(int)', function (int $result) use ($dialog, $answered): void {
             $files = $result !== 0 ? $dialog->selectedFiles() : [];
+            $this->deleteWidgetSoon($dialog);
             $answered($files[0] ?? null);
         });
         $dialog->open();
@@ -325,22 +580,21 @@ class QtToolkitAPI extends ToolkitAPI
     {
         $nativeWindow = $window->nativeWindow();
         $box = new QMessageBox($nativeWindow instanceof QWidget ? $nativeWindow : null);
+        $box->setWindowTitle($nativeWindow instanceof QWidget ? $nativeWindow->windowTitle() : '');
         $box->setText($alert->message);
         $box->setInformativeText($alert->detail);
+
         $buttons = [];
         foreach ($alert->buttons as $label) {
-            $buttons[] = $box->addButton($label, QMessageBox\ButtonRole::ACTION_ROLE);
+            $buttons[] = $box->addButton(str_replace('&', '&&', $label), QMessageBox\ButtonRole::ACTION_ROLE);
         }
-        \QObject::connect($box, 'finished(int)', static function () use ($box, $buttons, $alert, $answered): void {
-            $clicked = $box->clickedButton();
-            foreach ($buttons as $i => $b) {
-                if ($b === $clicked) {
-                    $answered($i);
+        $box->setDefaultButton($buttons[$alert->default] ?? null);
+        $box->setEscapeButton($buttons[$alert->cancel] ?? null);
 
-                    return;
-                }
-            }
-            $answered($alert->cancel >= 0 ? $alert->cancel : $alert->default);
+        \QObject::connect($box, 'finished(int)', function () use ($box, $buttons, $alert, $answered): void {
+            $clicked = array_search($box->clickedButton(), $buttons, true);
+            $this->deleteWidgetSoon($box);
+            $answered($clicked === false ? ($alert->cancel >= 0 ? $alert->cancel : $alert->default) : $clicked);
         });
         $box->open();
     }
@@ -503,8 +757,9 @@ class QtToolkitAPI extends ToolkitAPI
         $capped = !$along && ($style->maxSize?->width ?? 0) > 0 && ($wide || is_null($horizontal) || $horizontal === Align::FILL);
         $slot = null;
         if ($parent instanceof QtColumn || $parent instanceof QtRow || $parent instanceof QtScrollView || $parent instanceof QtOverlay) {
-            $slot = $this->slot($primitive, $widget, $parent, $capped || $margin != new Insets());
+            $slot = $this->slot($primitive, $widget, $parent, $capped || $margin != new Insets() || $this->asksForMore($primitive));
             $slot?->fit($margin, is_null($horizontal) || $horizontal === Align::FILL ? Align::START : $horizontal);
+            $this->askFor($primitive);
         }
 
         if ($primitive instanceof TKSpacer || !is_null($style->fill)) {
@@ -531,6 +786,8 @@ class QtToolkitAPI extends ToolkitAPI
             $vertical === Align::START => AlignmentFlag::TOP->value,
             $vertical === Align::CENTER => AlignmentFlag::V_CENTER->value,
             $vertical === Align::END => AlignmentFlag::BOTTOM->value,
+            // A scroll bar is as long as what it scrolls.
+            $primitive instanceof QtScrollBar => 0,
             // A wrapped label spans too: held, Qt gives it its hint's height, not the height its width calls for.
             default => $along && !$primitive instanceof TKPrimitiveGroup && $style->wrap !== true ? AlignmentFlag::V_CENTER->value : 0,
         };
@@ -540,6 +797,24 @@ class QtToolkitAPI extends ToolkitAPI
         } elseif ($parent instanceof QtOverlay) {
             $parent->placeChild($widget, $across | $upright);
         }
+    }
+
+    /**
+     * Whether a primitive is a label in a row that is cut short: it has a slot, which asks for all of its width.
+     */
+    private function asksForMore(TKPrimitive $primitive): bool
+    {
+        $style = $primitive->style();
+
+        return $primitive instanceof QtLabel && !is_null($primitive->wholeWidth()) && $primitive->parent() instanceof QtRow
+            && is_null($style->fill) && ($style->minSize?->width ?? 0) === 0;
+    }
+
+    /** Has the slot of a label that is cut short ask for the width of its text as it is now. */
+    public function askFor(TKPrimitive $primitive): void
+    {
+        $slot = $this->slots[$primitive->uuid()] ?? null;
+        $slot?->ask($primitive instanceof QtLabel && $this->asksForMore($primitive) ? $primitive->wholeWidth() : 0);
     }
 
     /**

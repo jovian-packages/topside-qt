@@ -9,7 +9,8 @@ use QWidget;
 use QMenuBar;
 use QVBoxLayout;
 use QAction\MenuRole;
-use Surface\Toolkits\Menus\Item;
+use Jovian\UIToolkits\Qt\Menus\Concerns\BuildsMenus;
+use Jovian\UIToolkits\Qt\UI\Concerns\DeletesItsWidget;
 use Surface\Toolkits\Menus\About;
 use Surface\Toolkits\Menus\Menu;
 use Surface\Toolkits\Menus\Choice;
@@ -23,10 +24,16 @@ use Surface\Contracts\Toolkits\Menus\MenuDefinition;
 
 class QtMenuBar implements NativeMenuBar
 {
+    use BuildsMenus;
+    use DeletesItsWidget;
+
     protected QMenuBar $bar;
 
-    /** @var array<string, list<QAction>> */
-    protected array $actionsById = [];
+    /** @var list<QMenu> the menus in the bar */
+    protected array $menus = [];
+
+    /** @var list<mixed>|null what the items in the bar are; null before there are any */
+    protected ?array $shape = null;
 
     protected bool $released = false;
 
@@ -64,8 +71,16 @@ class QtMenuBar implements NativeMenuBar
             return;
         }
 
-        $this->bar->clear();
-        $this->actionsById = [];
+        // Making the menus again closes one that is open, so it is done only when their items are others.
+        $shape = $this->shapeOf($bar->menus(), $mac);
+        $isMaking = $shape !== $this->shape;
+        $this->shape = $shape;
+        $this->walked = 0;
+        $this->handlers = [];
+
+        if ($isMaking) {
+            $this->empty();
+        }
 
         $application = null;
         $first = null;
@@ -79,17 +94,17 @@ class QtMenuBar implements NativeMenuBar
             // the process or its bundle: its items are merged into that menu below.
             if ($mac && $menu->application && is_null($application)) {
                 $application = $menu;
-
                 continue;
             }
 
-            $qMenu = $this->bar->addMenu($menu->title);
-            $qMenu->setEnabled($menu->enabled);
+            $qMenu = $isMaking ? $this->add($menu->title) : null;
+            $action = $this->walk($qMenu?->menuAction());
+            $action->setEnabled($menu->enabled);
             $this->populateMenu($qMenu, $menu->items, $menu->enabled, $mac, $onActivate);
             $first ??= $qMenu;
 
             if (!is_null($menu->id)) {
-                $this->actionsById[$menu->id] = [$qMenu->menuAction()];
+                $this->actionsById[$menu->id] = [$action];
             }
         }
 
@@ -97,18 +112,36 @@ class QtMenuBar implements NativeMenuBar
             // Qt moves an action with a role out of the menu it was added to and into the system's
             // application menu, so the first menu only carries them there. A bar with no other
             // menu has nothing to carry them, and the application's menu is then one of its own.
-            $carrier = $first ?? $this->bar->addMenu($application->title);
+            $carrier = $isMaking ? $first ?? $this->add($application->title) : null;
             $this->populateApplicationMenu($carrier, $application->items, $application->enabled, $onActivate);
         }
+    }
+
+    private function add(string $title): QMenu
+    {
+        return $this->menus[] = $this->bar->addMenu($this->plain($title));
+    }
+
+    /** Qt takes the menus off a bar that is cleared, and keeps them. */
+    private function empty(): void
+    {
+        $this->bar->clear();
+
+        foreach ($this->menus as $menu) {
+            $this->deleteWidgetSoon($menu);
+        }
+
+        [$this->menus, $this->actions, $this->actionsById] = [[], [], []];
     }
 
     /**
      * Adds the application menu's items to a menu Qt will move them out of, each with the role
      * that says where in the system's application menu it belongs.
      *
+     * @param QMenu|null $carrier null when the items are there already
      * @param list<MenuNode> $nodes
      */
-    protected function populateApplicationMenu(QMenu $carrier, array $nodes, bool $enabled, Closure $onActivate): void
+    protected function populateApplicationMenu(?QMenu $carrier, array $nodes, bool $enabled, Closure $onActivate): void
     {
         foreach ($nodes as $node) {
             if ($node instanceof Separator || !$node->shownOn(true)) {
@@ -127,27 +160,9 @@ class QtMenuBar implements NativeMenuBar
                 continue;
             }
 
-            $role = match (true) {
-                $node instanceof About => MenuRole::ABOUT_ROLE,
-                $node instanceof StandardItem => match ($node->standard) {
-                    StandardKind::ABOUT => MenuRole::ABOUT_ROLE,
-                    StandardKind::PREFERENCES => MenuRole::PREFERENCES_ROLE,
-                    StandardKind::QUIT => MenuRole::QUIT_ROLE,
-                    default => MenuRole::APPLICATION_SPECIFIC_ROLE,
-                },
-                default => MenuRole::APPLICATION_SPECIFIC_ROLE,
-            };
-
-            $action = $carrier->addAction((string) $node->label);
-            $action->setEnabled($enabled && $node->enabled);
-            $action->setMenuRole($role);
-
-            if ($node instanceof Toggle) {
-                $action->setCheckable(true);
-                $action->setChecked($node->checked);
-            }
-
-            \QObject::connect($action, 'triggered(bool)', static fn() => $onActivate($node->id, null));
+            $action = $this->item($carrier, (string) $node->label, $enabled && $node->enabled, static fn () => $onActivate($node->id, null), $node instanceof About ? null : $node->shortcut, $node instanceof Toggle ? $node->checked : null);
+            $role = $node instanceof About || $node instanceof StandardItem ? $this->roleOf($node) : MenuRole::NO_ROLE;
+            $action->setMenuRole($role === MenuRole::NO_ROLE ? MenuRole::APPLICATION_SPECIFIC_ROLE : $role);
             $this->actionsById[$node->id] = [$action];
         }
     }
@@ -175,119 +190,12 @@ class QtMenuBar implements NativeMenuBar
             $this->bar->hide();
         }
 
-        $this->bar->clear();
-        $this->actionsById = [];
+        $this->empty();
+        [$this->handlers, $this->shape] = [[], null];
     }
 
     public function supports(StandardKind $kind): bool
     {
         return !$kind->isMacOnly() || $this->mac;
-    }
-
-    /**
-     * @param list<MenuNode> $nodes
-     */
-    protected function populateMenu(
-        QMenu $target,
-        array $nodes,
-        bool $ancestorsEnabled,
-        bool $mac,
-        Closure $onActivate,
-    ): void {
-        foreach ($nodes as $node) {
-            if (!$node->shownOn($mac)) {
-                continue;
-            }
-
-            if ($node instanceof Separator) {
-                $target->addSeparator();
-
-                continue;
-            }
-
-            if ($node instanceof Menu) {
-                $enabled = $ancestorsEnabled && $node->enabled;
-                $submenu = $target->addMenu($node->title);
-                $submenu->setEnabled($enabled);
-                $this->populateMenu($submenu, $node->items, $enabled, $mac, $onActivate);
-
-                if (!is_null($node->id)) {
-                    $this->actionsById[$node->id] = [$submenu->menuAction()];
-                }
-
-                continue;
-            }
-
-            if ($node instanceof Item) {
-                $action = $target->addAction($node->label);
-                $action->setEnabled($ancestorsEnabled && $node->enabled);
-                \QObject::connect($action, 'triggered(bool)', static fn() => $onActivate($node->id, null));
-                $this->actionsById[$node->id] = [$action];
-
-                continue;
-            }
-
-            if ($node instanceof Toggle) {
-                $action = $target->addAction($node->label);
-                $action->setCheckable(true);
-                $action->setChecked($node->checked);
-                $action->setEnabled($ancestorsEnabled && $node->enabled);
-                \QObject::connect($action, 'triggered(bool)', static fn() => $onActivate($node->id, null));
-                $this->actionsById[$node->id] = [$action];
-
-                continue;
-            }
-
-            if ($node instanceof Choice) {
-                $enabled = $ancestorsEnabled && $node->enabled;
-                $actions = [];
-
-                foreach ($node->options as $optionValue => $optionLabel) {
-                    $value = (string) $optionValue;
-                    $action = $target->addAction($optionLabel);
-                    $action->setCheckable(true);
-                    $action->setChecked($node->selected === $value);
-                    $action->setEnabled($enabled);
-                    \QObject::connect($action, 'triggered(bool)', static fn() => $onActivate($node->id, $value));
-                    $actions[] = $action;
-                }
-
-                $this->actionsById[$node->id] = $actions;
-
-                continue;
-            }
-
-            if ($node instanceof StandardItem) {
-                $action = $target->addAction($node->label);
-                $action->setEnabled($ancestorsEnabled && $node->enabled);
-
-                if ($mac) {
-                    $role = match ($node->standard) {
-                        StandardKind::ABOUT => MenuRole::ABOUT_ROLE,
-                        StandardKind::PREFERENCES => MenuRole::PREFERENCES_ROLE,
-                        StandardKind::QUIT => MenuRole::QUIT_ROLE,
-                        default => MenuRole::NO_ROLE,
-                    };
-                    $action->setMenuRole($role);
-                }
-
-                \QObject::connect($action, 'triggered(bool)', static fn() => $onActivate($node->id, null));
-                $this->actionsById[$node->id] = [$action];
-
-                continue;
-            }
-
-            if ($node instanceof About) {
-                $action = $target->addAction((string) $node->label);
-                $action->setEnabled($ancestorsEnabled && $node->enabled);
-
-                if ($mac) {
-                    $action->setMenuRole(MenuRole::ABOUT_ROLE);
-                }
-
-                \QObject::connect($action, 'triggered(bool)', static fn() => $onActivate($node->id, null));
-                $this->actionsById[$node->id] = [$action];
-            }
-        }
     }
 }

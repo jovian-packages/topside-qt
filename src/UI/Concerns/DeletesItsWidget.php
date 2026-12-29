@@ -3,6 +3,7 @@
 namespace Jovian\UIToolkits\Qt\UI\Concerns;
 
 use QEvent;
+use QTimer;
 use QWidget;
 use QCoreApplication;
 
@@ -13,6 +14,14 @@ use QCoreApplication;
  */
 trait DeletesItsWidget
 {
+    /**
+     * For a widget that may be what called: it goes in the loop's next turn, once it has returned.
+     */
+    protected function deleteWidgetSoon(QWidget $widget): void
+    {
+        QTimer::singleShot(0, fn () => $this->deleteWidget($widget));
+    }
+
     protected function deleteWidget(QWidget $widget): void
     {
         $widget->setParent(null);

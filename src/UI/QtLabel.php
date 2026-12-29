@@ -5,6 +5,7 @@ namespace Jovian\UIToolkits\Qt\UI;
 use Jovian\UIToolkits\Qt\UI\Concerns\DeletesItsWidget;
 use QLabel;
 use Surface\Toolkits\UI\TKLabel;
+use Jovian\UIToolkits\Qt\Toolkits\QtToolkitAPI;
 use QEvent;
 use QEventFilter;
 use QSizePolicy;
@@ -60,7 +61,7 @@ class QtLabel extends TKLabel
     {
         if ($truncated && is_null($this->resized)) {
             $this->resized = new QEventFilter(function ($watched, QEvent $event): bool {
-                if ($event->type() === QEvent\Type::RESIZE) {
+                if (in_array($event->type(), [QEvent\Type::RESIZE, QEvent\Type::FONT_CHANGE], true)) {
                     $this->cut();
                 }
 
@@ -72,13 +73,40 @@ class QtLabel extends TKLabel
             $this->resized = null;
         }
 
-        $this->widget->setSizePolicy($truncated ? QSizePolicy\Policy::IGNORED : QSizePolicy\Policy::PREFERRED, QSizePolicy\Policy::PREFERRED);
+        $this->settle();
+        $api = $this->kit->api();
+        if ($api instanceof QtToolkitAPI) {
+            $api->place($this);
+        }
         $truncated ? $this->cut() : $this->widget->setText($this->text);
+    }
+
+    /**
+     * A truncated label asks for no width of its own, but for the least one its style gives it: Qt passes over a
+     * least width that is more than a widget asks for, and has the next one lie on top of it.
+     */
+    public function settle(): void
+    {
+        if (is_null($this->style()->fill)) {
+            $asksForNone = $this->truncated && ($this->style()->minSize?->width ?? 0) === 0;
+            $this->widget->setSizePolicy($asksForNone ? QSizePolicy\Policy::IGNORED : QSizePolicy\Policy::PREFERRED, QSizePolicy\Policy::PREFERRED);
+        }
+    }
+
+    /** How wide all of the text is, for a label that is cut to less than it; null for any other. */
+    public function wholeWidth(): ?int
+    {
+        return $this->truncated ? (int) ceil(new QFontMetricsF($this->widget->font())->horizontalAdvance($this->text)) : null;
     }
 
     /** Shows as much of the text as fits the label's width in its font. */
     private function cut(): void
     {
+        $api = $this->kit->api();
+        if ($api instanceof QtToolkitAPI) {
+            $api->askFor($this);
+        }
+
         $metrics = new QFontMetricsF($this->widget->font());
         $this->widget->setText($metrics->elidedText($this->text, TextElideMode::ELIDE_RIGHT, (float) $this->widget->width()));
     }

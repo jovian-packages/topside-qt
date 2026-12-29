@@ -28,12 +28,15 @@ sources:
 | Key | Default | Meaning |
 |---|---|---|
 | `q_application.arguments` | `[PHP_BINARY]` | the `argv` list for `new QApplication`; the bridge counts it |
+| `stylesheet` | `null` | a file of Qt style sheets, given to each window as its content is mounted and again when the palette changes |
 
 The bridge reads the key in its constructor; with no config bound it falls back to `['q_application' => ['arguments' => [PHP_BINARY]]]`.[^bridge]
 
 # Entry 0
 
 Qt names the application after the last path part of entry 0: `[PHP_BINARY]` → `applicationName()` and the display name `php`; `['my-topside-app']` → `my-topside-app`. Qt needs this one entry.
+
+With `app.id` configured, the bridge names the application that in its place, and its desktop file too: the class of its windows on X11 and their app id on Wayland, by which a desktop finds the launcher.
 
 # Later entries
 

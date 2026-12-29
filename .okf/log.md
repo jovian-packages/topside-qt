@@ -1,5 +1,16 @@
 # jovian/topside-qt Update Log
 
+## 2026-12-28
+
+* **A window's mode, and the displays**: the bridge is a `ListsDisplays`: each of Qt's screens with its name, which is its id as well, its place and size, pixel ratio and refresh rate. A window is a `ChangesWindowMode`. Qt has one way to take a window over a whole display, its full screen, which the window system carries out as a bare window over the display; so borderless and full screen are the same call, and `mode()` answers the one asked for. Laying a window bare by changing its flags is not used: Qt makes the window again for it, the window system then places it where it chooses, and a full screen asked for right behind it was lost. Needs ext-qt 0.12.3's `showFullScreen`, `showNormal`, `isFullScreen`, `screen` and `QScreen`. **Run on one window** on Ubuntu 24.04 under GNOME on Xorg (Qt 6.4.2, PHP 8.6 ZTS, ext-qt built from a temporary folder): `tests/Feature/QtWindowModesTest.php`, 19 assertions pass. The window tests that were there pass under a virtual display. Not run on the Mac or on Wayland.
+* **What a person does**: a canvas hears the pointer, the wheel, keys, composed text and the focus (`UI/Concerns/HearsPeople`), and shows cursors and tooltips by area. New primitives: scroll bar and radio group. A scroll view is scrolled from code.
+* **What an application asks of the system**: light, dark or the desktop's own; the clipboard; an open dialog, and a save dialog that starts in a folder; dialogs around a view; context menus; dates in the person's language; a window brought forward; `app.id` as the name the desktop knows the windows by.
+* **Menus** have their shortcuts, and an Edit menu's standard items act on what has the keyboard. A bar whose items are the same is updated in place. One that is made again lets the menus before go: `QMenuBar::clear()` keeps them.
+* **Deleting**: this loop never runs a `deleteLater()` by itself, so what closes is deleted by `DeletesItsWidget`, in the loop's next turn when it may be what called.
+* **Layout**: a truncated label asks for the width of all its text through its slot, or for its style's least width; Qt lays the next widget over one whose least width is more than it asks for. A scroll bar in a row spans it. A flow wraps. A button with its icon above its label draws both with a `QToolButton` inside it.
+* **Tabs** can be closed and dragged, **files** dropped on whatever accepts them, and the **trash** used, with the bindings of ext-qt 0.12.3. Folders were dragged from Nautilus on X11.
+* Requires `ext-qt` ^0.12.3 and `venusian-surface/contracts` and `toolkits` ^0.12.3. All 15 test files passed on Ubuntu 24.04, Qt 6.4.2, PHP 8.6 ZTS, in a GNOME session.
+
 ## 2026-12-26
 * **0.12.1**. Requires `venusian/topside` ^0.12.1 for the suite.
 * **CI** is three jobs with every PHP inside each: Sequoia, and Noble on Arm64 and x86. The code supports 32-bit systems, most of which run with no frontend, so CI does not run them. Extensions come from PIE on Sequoia and from apt on Noble. `php-config` of the `shivammathur/php` 8.4 and 8.5 ZTS kegs names its PHP binary `NONE`, which PIE refuses, so `cells.sh` gives PIE one that names it. [testing](/runbooks/testing.md)

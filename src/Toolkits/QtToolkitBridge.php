@@ -37,6 +37,8 @@ use Surface\Contracts\Toolkits\UI\TKTextInput;
 use Surface\Contracts\Toolkits\UI\TKDatepicker;
 use Surface\Contracts\Toolkits\UI\TKScrollView;
 use Surface\Contracts\Toolkits\UI\TKProgressBar;
+use Surface\Contracts\Toolkits\UI\TKRadioGroup;
+use Surface\Contracts\Toolkits\UI\TKScrollBar;
 use Surface\Contracts\Toolkits\UI\TKToggleButton;
 use Surface\Contracts\Toolkits\UI\TKCollectionView;
 use Surface\Contracts\Toolkits\UI\TKSegmentedControl;
@@ -74,6 +76,8 @@ use Jovian\UIToolkits\Qt\UI\QtTextInput;
 use Jovian\UIToolkits\Qt\UI\QtDatepicker;
 use Jovian\UIToolkits\Qt\UI\QtScrollView;
 use Jovian\UIToolkits\Qt\UI\QtProgressBar;
+use Jovian\UIToolkits\Qt\UI\QtRadioGroup;
+use Jovian\UIToolkits\Qt\UI\QtScrollBar;
 use Jovian\UIToolkits\Qt\UI\QtToggleButton;
 use Jovian\UIToolkits\Qt\UI\QtCollectionView;
 use Jovian\UIToolkits\Qt\UI\QtSegmentedControl;
@@ -94,7 +98,7 @@ class QtToolkitBridge extends ToolkitLibraryConnectionBridge
 
     protected function wireAPILibrary(): void
     {
-        $this->api = new QtToolkitAPI();
+        $this->api = new QtToolkitAPI($this->app['config']['ui-toolkits.libraries.qt.stylesheet']);
     }
 
     protected function registerPrimitives(): void
@@ -113,6 +117,8 @@ class QtToolkitBridge extends ToolkitLibraryConnectionBridge
             ->registerPrimitive(TKComboBox::class, QtComboBox::class)
             ->registerPrimitive(TKDatepicker::class, QtDatepicker::class)
             ->registerPrimitive(TKSlider::class, QtSlider::class)
+            ->registerPrimitive(TKRadioGroup::class, QtRadioGroup::class)
+            ->registerPrimitive(TKScrollBar::class, QtScrollBar::class)
             ->registerPrimitive(TKProgressBar::class, QtProgressBar::class)
             ->registerPrimitive(TKSpinner::class, QtSpinner::class)
             ->registerPrimitive(TKSeparator::class, QtSeparator::class)

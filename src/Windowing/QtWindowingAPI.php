@@ -11,6 +11,9 @@ use QEventLoop\ProcessEventsFlag;
 use QWidget;
 use QVBoxLayout;
 use QWindow;
+use QScreen;
+use QGuiApplication;
+use Surface\Contracts\Windowing\Display;
 use Qt\WindowType;
 use QSurface\SurfaceType;
 use Surface\Contracts\Windowing\WindowOptions;
@@ -184,6 +187,54 @@ class QtWindowingAPI extends WindowingAPI
             'metal' => SurfaceType::METAL_SURFACE,
             default => null,
         };
+    }
+
+    /**
+     * The screens Qt lists, the primary one first. A screen has no number in Qt: its name, as the
+     * window system gives it, is the display's id as well.
+     *
+     * @return list<Display>
+     */
+    public function displays(): array
+    {
+        return array_map($this->display(...), QGuiApplication::screens());
+    }
+
+    /**
+     * The display Qt has the window on; null when Qt has it on no screen.
+     */
+    public function displayOf(QWidget $window): ?Display
+    {
+        $screen = $window->screen();
+
+        return is_null($screen) ? null : $this->display($screen);
+    }
+
+    /**
+     * Moves a plain window onto a display, to its middle, keeping its size.
+     */
+    public function moveOnto(QWidget $window, Display $display): void
+    {
+        $window->move(
+            $display->x + intdiv(max(0, $display->width - $window->width()), 2),
+            $display->y + intdiv(max(0, $display->height - $window->height()), 2),
+        );
+    }
+
+    private function display(QScreen $screen): Display
+    {
+        $place = $screen->geometry();
+
+        return new Display(
+            $screen->name(),
+            $screen->name(),
+            $place->x(),
+            $place->y(),
+            $place->width(),
+            $place->height(),
+            $screen->devicePixelRatio(),
+            $screen->refreshRate(),
+        );
     }
 
     public function showWindow(QWidget $window): bool

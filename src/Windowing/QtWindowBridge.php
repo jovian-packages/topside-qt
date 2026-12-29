@@ -6,11 +6,27 @@ use QApplication;
 use Voyager\Contracts\Core\FrameworkCore;
 use Voyager\Contracts\IOPools\LoopResource;
 use Surface\Contracts\Toolkits\ToolkitWindowFactory;
+use Surface\Contracts\Windowing\Display;
+use Surface\Contracts\Windowing\ListsDisplays;
+use Surface\Contracts\Windowing\NativeWindow;
 use Jovian\UIToolkits\Qt\Actions\macOS\RemoveDockIcon;
 use Surface\Windowing\WindowingLibraryConnectionBridge;
 
-class QtWindowBridge extends WindowingLibraryConnectionBridge implements ToolkitWindowFactory
+class QtWindowBridge extends WindowingLibraryConnectionBridge implements ToolkitWindowFactory, ListsDisplays
 {
+    /**
+     * @return list<Display>
+     */
+    public function displays(): array
+    {
+        return $this->occupied() ? $this->api->displays() : [];
+    }
+
+    public function displayOf(NativeWindow $window): ?Display
+    {
+        return ($window instanceof QtWindow) ? $window->display() : null;
+    }
+
     protected array $qt_config;
 
     public function __construct(
@@ -38,6 +54,12 @@ class QtWindowBridge extends WindowingLibraryConnectionBridge implements Toolkit
             if(!$results)
             {
                 $this->logFailure('Qt did not come online: no QApplication was made.', ['arguments' => $args]);
+            }
+            elseif(!is_null($id = $this->app['config']['app.id']))
+            {
+                // What the desktop knows the application's windows by, on X11 and on Wayland: the name of its launcher.
+                QApplication::setApplicationName($id);
+                QApplication::setDesktopFileName($id);
             }
         }
 

@@ -5,6 +5,7 @@ namespace Jovian\UIToolkits\Qt\UI;
 use QEvent;
 use QWidget;
 use QHBoxLayout;
+use QVBoxLayout;
 use QSizePolicy;
 use QEventFilter;
 use Surface\Contracts\Toolkits\UI\Align;
@@ -12,17 +13,23 @@ use Surface\Contracts\Toolkits\UI\Insets;
 
 /**
  * What stands in a parent's layout for a child that Qt cannot place there by itself: one with a
- * margin, which no layout item has, or one that spans its parent up to a most width.
+ * margin, which no layout item has, one that spans its parent up to a most width, or a label that is cut
+ * short when there is no room for all of it.
  *
  * Qt works out how tall a capped child is at its parent's whole width and then lays it out
  * narrower, which cuts wrapped text short. Inside the slot the child is laid out in a row, between
  * stretches on the sides its align leaves free, and is asked for its height at the width it gets.
+ *
+ * A label that is cut asks for the width of what it shows and not of all its text. Its slot asks for that, and
+ * can still be made narrower.
  *
  * The slot is hidden while its child is, so a hidden child leaves no room and no spacing behind.
  */
 final class QtSlot
 {
     public readonly QWidget $holder;
+
+    private QVBoxLayout $lines;
 
     private QHBoxLayout $line;
 
@@ -35,11 +42,17 @@ final class QtSlot
     public function __construct(bool $shown)
     {
         $this->holder = new QWidget();
-        $this->line = new QHBoxLayout($this->holder);
+        $this->lines = new QVBoxLayout($this->holder);
+        $this->lines->setSpacing(0);
+        $this->lines->setContentsMargins(0, 0, 0, 0);
+        $this->lines->addStretch(0);
+        $this->line = new QHBoxLayout();
         $this->line->setSpacing(0);
         $this->line->setContentsMargins(0, 0, 0, 0);
         $this->line->addStretch(0);
         $this->line->addStretch(0);
+        $this->lines->addLayout($this->line, 1);
+        $this->ask(0);
         // Only ever hidden here: a widget shown before it has a parent is a window, and the layout
         // that takes the slot shows it.
         if (!$shown) {
@@ -88,6 +101,13 @@ final class QtSlot
             );
         }
         $line->invalidate();
+    }
+
+    /** Asks for a width, 0 for the child's own. */
+    public function ask(int $width): void
+    {
+        $this->lines->itemAt(0)?->spacerItem()?->changeSize($width, 0, QSizePolicy\Policy::PREFERRED, QSizePolicy\Policy::FIXED);
+        $this->lines->invalidate();
     }
 
     /** Gives the child back, held by no layout. */

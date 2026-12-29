@@ -89,3 +89,14 @@ it('answers online from a second bridge once the first brought the library onlin
         ->and($second->takeOffline())->toBeTrue()
         ->and($first->takeOffline())->toBeTrue();
 });
+
+it('tells the desktop the application\'s own id, by which it finds the launcher of its windows', function() {
+    $bridge = new QtWindowBridge(qtApp([
+        'app' => ['id' => 'org.example.preview'],
+        'ui-toolkits' => ['libraries' => ['qt' => ['q_application' => ['arguments' => ['topside-qt']]]]],
+    ]));
+
+    expect($bridge->bringOnline())->toBeTrue()
+        ->and(QApplication::applicationName())->toBe('org.example.preview')
+        ->and(QApplication::desktopFileName())->toBe('org.example.preview');
+});

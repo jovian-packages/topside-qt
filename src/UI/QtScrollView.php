@@ -84,6 +84,22 @@ class QtScrollView extends TKScrollView
     }
 
     protected function applySpacing(int $spacing): void { $this->layout->setSpacing($spacing); }
+    /** Qt holds a bar within its range by itself. */
+    protected function applyOffset(int $x, int $y): array
+    {
+        $across = $this->widget->horizontalScrollBar();
+        $down = $this->widget->verticalScrollBar();
+
+        if ($this->horizontal) {
+            $across?->setValue($x);
+        }
+        if ($this->vertical) {
+            $down?->setValue($y);
+        }
+
+        return [$across?->value() ?? 0, $down?->value() ?? 0];
+    }
+
     protected function applyVisible(bool $visible): void { $this->widget->setVisible($visible); }
     protected function applyEnabled(bool $enabled): void { $this->widget->setEnabled($enabled); }
 
