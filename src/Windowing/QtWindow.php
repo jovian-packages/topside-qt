@@ -156,6 +156,8 @@ class QtWindow extends Window implements MixedFunctionWindow, OutputsPixels, Cha
         if($this->window)
         {
             $this->runBeforeClose();
+            // A painter prepared on the stage lets it go before Qt destroys the window under it.
+            $this->waitForPainters();
             $this->releasePixels();
             if (!is_null($this->closeFilter)) {
                 $this->window->removeEventFilter($this->closeFilter);
