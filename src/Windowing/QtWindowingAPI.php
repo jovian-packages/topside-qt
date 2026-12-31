@@ -267,6 +267,14 @@ class QtWindowingAPI extends WindowingAPI
         return $window->isVisible();
     }
 
+    /** Whether the window system animates a window over a display and back, as macOS does. */
+    public function animatesFullScreen(): bool
+    {
+        $application = $this->qApplication();
+
+        return $application && ($application::platformName() === 'cocoa');
+    }
+
     /**
      * Has Qt handle the events it has waiting. With $wait above 0 it first waits for one to arrive, for no
      * longer than a single-shot timer of that length, which is stopped when something else arrives sooner.

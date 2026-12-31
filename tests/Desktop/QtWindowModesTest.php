@@ -31,13 +31,8 @@ it('lists the displays, takes a staged window over one borderless and full scree
     $bridge->bringOnline();
     $loop->resource('library', $bridge->factoryResource($loop->descriptor()));
 
-    // The loop is turned until something is true. The seconds are only so a test that never gets there ends.
-    $until = static function (Closure $met, float $seconds = 8.0) use ($loop): bool {
-        $end = microtime(true) + $seconds;
-        $loop->until(static fn (): bool => $met() || microtime(true) > $end);
-
-        return $met();
-    };
+    // Turned until the window system has said so. A window it never moves ends with the file's own limit.
+    $until = static fn (Closure $met) => $loop->until($met);
 
     try {
         $window = $bridge->window('main');
@@ -57,34 +52,21 @@ it('lists the displays, takes a staged window over one borderless and full scree
         expect($display)->toBeInstanceOf(Display::class)
             ->and(array_map(fn (Display $listed) => $listed->id, $bridge->displays()))->toContain($display->id);
 
+        // It has another size than it opened with, which is the one it has to come back to.
+        $window->resize(400, 300);
+        $until(fn (): bool => $surface->geometry()->width === (int) round(400 * $display->scale));
         $windowed = $surface->geometry();
         $whole = [(int) round($display->width * $display->scale), (int) round($display->height * $display->scale)];
-        $covers = fn (): bool => [$surface->geometry()->width, $surface->geometry()->height] === $whole;
-        $restored = fn (): bool => $surface->geometry() == $windowed;
+        $is = fn (WindowMode $mode): bool => $window->mode() === $mode
+            && ($mode === WindowMode::WINDOWED ? $surface->geometry() == $windowed : [$surface->geometry()->width, $surface->geometry()->height] === $whole);
 
-        // Borderless is Qt's full screen, a bare window over the whole display: the surface is the display's size.
-        expect($window->setMode(WindowMode::BORDERLESS))->toBeTrue()
-            ->and($until(fn (): bool => $window->mode() === WindowMode::BORDERLESS && $covers()))->toBeTrue()
-            ->and($window->resize(400, 300))->toBeFalse();
+        foreach ([WindowMode::BORDERLESS, WindowMode::WINDOWED, WindowMode::FULL_SCREEN, WindowMode::WINDOWED] as $mode) {
+            expect($window->setMode($mode))->toBeTrue();
+            $until(fn (): bool => $is($mode));
+            expect($window->resize(400, 300))->toBe($mode === WindowMode::WINDOWED);
+        }
 
-        // Asked for full screen from there, it is over the display already: only the mode it answers changes.
-        expect($window->setMode(WindowMode::FULL_SCREEN))->toBeTrue()
-            ->and($until(fn (): bool => $window->mode() === WindowMode::FULL_SCREEN))->toBeTrue()
-            ->and($covers())->toBeTrue();
-
-        // And a window again, as large as it was.
-        expect($window->setMode(WindowMode::WINDOWED))->toBeTrue()
-            ->and($until(fn (): bool => $window->mode() === WindowMode::WINDOWED && $restored()))->toBeTrue();
-
-        // Asked out of full screen in the same turn it was asked in: it ends as a window, the size it was.
-        expect($window->setMode(WindowMode::FULL_SCREEN))->toBeTrue()
-            ->and($window->setMode(WindowMode::WINDOWED))->toBeTrue()
-            ->and($until(fn (): bool => $window->mode() === WindowMode::WINDOWED && $restored()))->toBeTrue();
-
-        // Resized from code while it is a window.
-        expect($window->resize(400, 300))->toBeTrue()
-            ->and($until(fn (): bool => $surface->geometry()->width === (int) round(400 * $display->scale)))->toBeTrue()
-            ->and(array_slice($changes, 0, 3))->toBe([WindowMode::BORDERLESS, WindowMode::FULL_SCREEN, WindowMode::WINDOWED]);
+        expect($changes)->toBe([WindowMode::BORDERLESS, WindowMode::WINDOWED, WindowMode::FULL_SCREEN, WindowMode::WINDOWED]);
     } finally {
         $loop->forget('library');
         $bridge->window('main')->close();

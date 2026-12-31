@@ -46,7 +46,7 @@ pulseaudio -n --daemonize=yes --fail=yes --exit-idle-time=-1 \
 trap 'pactl exit' EXIT
 pactl get-sink-volume "$PULSE_SINK"
 openbox --sm-disable &
-for file in tests/Unit/*Test.php tests/Feature/*Test.php; do
+for file in tests/Unit/*Test.php tests/Feature/*Test.php; do   # tests/Desktop too, to see the widgets work: CI does not run it
   php -d memory_limit=128M vendor/bin/pest --ci --fail-on-skipped "$file"
 done
 BASH

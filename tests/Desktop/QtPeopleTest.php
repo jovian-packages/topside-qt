@@ -1,5 +1,6 @@
 <?php
 
+use QPalette\ColorRole;
 use Psr\Log\AbstractLogger;
 use Voyager\Config\Repository;
 use Voyager\Core\RenderedInstance;
@@ -23,6 +24,7 @@ use Surface\Toolkits\Menus\MenuBar;
 use Surface\Toolkits\Menus\Shortcut;
 use Surface\Toolkits\Menus\StandardItem;
 use Surface\Toolkits\Menus\Toggle;
+use Jovian\UIToolkits\Qt\Drawing\ThemeIcon;
 use Jovian\UIToolkits\Qt\Input\EditingKeys;
 use Jovian\UIToolkits\Qt\Menus\QtMenuBar;
 use Jovian\UIToolkits\Qt\Menus\ShortcutKeys;
@@ -122,8 +124,8 @@ it('hears a person on every widget the kit makes', function () {
             ->and($tabs->closeButton(0)->isVisible())->toBeFalse()
             ->and($tabs->closeButton(1)->isVisible())->toBeTrue()
             ->and($tabs->native()->isMovable())->toBeTrue()
-            // One cross on the button, however often its tab is told what it shows.
-            ->and(array_filter($tabs->closeButton(1)->children(), fn (QObject $child): bool => $child instanceof QLabel))->toHaveCount(1);
+            // One cross on the button, however often its tab is told what it shows; Qt's own where the theme has no such icon.
+            ->and(array_filter($tabs->closeButton(1)->children(), fn (QObject $child): bool => $child instanceof QLabel))->toHaveCount(is_null(ThemeIcon::named('window-close-symbolic', ThemeIcon::ink(ColorRole::WINDOW_TEXT))) ? 0 : 1);
         $mail();
         $tabs->closeButton(1)->click();
         expect($mail())->toBe(['TabCloseRequested']);

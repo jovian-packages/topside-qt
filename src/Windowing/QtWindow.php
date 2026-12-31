@@ -33,6 +33,9 @@ class QtWindow extends Window implements MixedFunctionWindow, OutputsPixels, Cha
     /** The mode asked for when the window was last taken over a whole display: borderless or full screen. */
     private WindowMode $over = WindowMode::FULL_SCREEN;
 
+    /** The window's way over a display and back, where the window system animates it; null elsewhere. */
+    private ?FullScreenPassage $passage = null;
+
     protected ?QWidget $window = null;
 
     protected ?QEventFilter $closeFilter = null;
@@ -169,6 +172,7 @@ class QtWindow extends Window implements MixedFunctionWindow, OutputsPixels, Cha
                 $this->window = null;
                 $this->stage = null;
                 $this->over = WindowMode::FULL_SCREEN;
+                $this->passage = null;
                 $this->unprovisioned();
             }
             else
@@ -224,7 +228,8 @@ class QtWindow extends Window implements MixedFunctionWindow, OutputsPixels, Cha
      * Qt makes the window again for it, and the window system then places it where it chooses.
      *
      * A display that is named is moved onto first, as a plain window. The window's size follows over
-     * the next turns, and its surface is reshaped as it does.
+     * the next turns, and its surface is reshaped as it does. On macOS a window asked out while it is
+     * still going over is asked again until it is out, and mode() is windowed then.
      */
     public function setMode(WindowMode $mode, ?Display $display = null): bool
     {
@@ -238,6 +243,9 @@ class QtWindow extends Window implements MixedFunctionWindow, OutputsPixels, Cha
         $elsewhere = !is_null($display) && ($this->display()?->id !== $display->id);
 
         if ($this->window->isFullScreen() && (!$over || $elsewhere)) {
+            if (!$over) {
+                $this->passage?->leave();
+            }
             $this->window->showNormal();
         }
 
@@ -249,6 +257,10 @@ class QtWindow extends Window implements MixedFunctionWindow, OutputsPixels, Cha
             $this->over = $mode;
 
             if (!$this->window->isFullScreen()) {
+                if ($this->api()->animatesFullScreen()) {
+                    $this->passage ??= new FullScreenPassage();
+                    $this->passage->enter($this->window->width(), $this->window->height());
+                }
                 $this->window->showFullScreen();
             }
         }
@@ -273,9 +285,21 @@ class QtWindow extends Window implements MixedFunctionWindow, OutputsPixels, Cha
      */
     protected function readMode(): ?WindowMode
     {
+        if (!is_null($this->window) && !is_null($this->passage)) {
+            match ($this->passage->turn($this->window->isFullScreen(), $this->window->width(), $this->window->height())) {
+                WindowMode::FULL_SCREEN => $this->window->showFullScreen(),
+                WindowMode::WINDOWED => $this->window->showNormal(),
+                default => null,
+            };
+
+            if (!is_null($size = $this->passage->sizeToRestore())) {
+                $this->window->resize(...$size);
+            }
+        }
+
         return match (true) {
             is_null($this->window) => null,
-            $this->window->isFullScreen() => $this->over,
+            $this->window->isFullScreen() || ($this->passage?->leaving() ?? false) => $this->over,
             default => WindowMode::WINDOWED,
         };
     }
