@@ -6,6 +6,7 @@ use Jovian\UIToolkits\Qt\UI\Concerns\DeletesItsWidget;
 use QLineEdit;
 use Surface\Toolkits\UI\TKTextInput;
 use Jovian\UIToolkits\Qt\Drawing\ThemeIcon;
+use Jovian\UIToolkits\Qt\Toolkits\QtToolkitAPI;
 
 class QtTextInput extends TKTextInput
 {
@@ -31,7 +32,17 @@ class QtTextInput extends TKTextInput
     protected function applyValue(string $value): void { $this->widget->setText($value); }
     protected function applyPlaceholder(?string $placeholder): void { $this->widget->setPlaceholderText($placeholder ?? ''); }
     protected function applySecret(bool $secret): void { $this->widget->setEchoMode($secret ? QLineEdit\EchoMode::PASSWORD : QLineEdit\EchoMode::NORMAL); }
-    protected function applyBorderless(bool $borderless): void { $this->widget->setFrame(!$borderless); }
+
+    /** Without its frame the field is its text alone, over whatever it sits in: Qt would go on filling its box. */
+    protected function applyBorderless(bool $borderless): void
+    {
+        $this->widget->setFrame(!$borderless);
+
+        $api = $this->kit->api();
+        if ($api instanceof QtToolkitAPI) {
+            $api->look($this, $borderless ? 'border: none; background: transparent;' : null);
+        }
+    }
 
     /** A search field has the theme's search icon at its leading end and a button that clears it. */
     protected function applySearch(bool $search): void

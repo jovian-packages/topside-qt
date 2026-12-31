@@ -240,6 +240,10 @@ class QtToolkitAPI extends ToolkitAPI
 
         $this->applyStyleSheet($primitive->uuid(), $widget, $style);
 
+        if ($primitive instanceof QtLabel) {
+            $primitive->fitToText();
+        }
+
         if ($primitive instanceof QtButton && ($style->font != $before->font || !($style->color?->equals($before->color) ?? is_null($before->color)))) {
             $primitive->inkIcon();
         }
@@ -752,9 +756,16 @@ class QtToolkitAPI extends ToolkitAPI
             $tall = !$along && is_null($style->maxSize);
         }
 
+        // A label that wraps, held to a side of what runs down, stands in a slot that spans, as wide as its text at most.
+        $held = $primitive instanceof QtLabel && $style->wrap === true && $down && !$wide
+            && in_array($horizontal, [Align::START, Align::CENTER, Align::END], true);
+        if ($primitive instanceof QtLabel) {
+            $primitive->hold($held);
+        }
+
         // A child with a margin, or one that spans its parent up to a most width, stands in a slot.
         $margin = $style->margin ?? new Insets();
-        $capped = !$along && ($style->maxSize?->width ?? 0) > 0 && ($wide || is_null($horizontal) || $horizontal === Align::FILL);
+        $capped = $held || (!$along && ($style->maxSize?->width ?? 0) > 0 && ($wide || is_null($horizontal) || $horizontal === Align::FILL));
         $slot = null;
         if ($parent instanceof QtColumn || $parent instanceof QtRow || $parent instanceof QtScrollView || $parent instanceof QtOverlay) {
             $slot = $this->slot($primitive, $widget, $parent, $capped || $margin != new Insets() || $this->asksForMore($primitive));

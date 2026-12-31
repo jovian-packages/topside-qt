@@ -26,6 +26,9 @@ class QtLabel extends TKLabel
 
     protected ?QEventFilter $resized = null;
 
+    /** Hears the font change, while the label is held to a side and wraps. */
+    protected ?QEventFilter $refonted = null;
+
     public function native(): QLabel
     {
         return $this->widget;
@@ -49,12 +52,14 @@ class QtLabel extends TKLabel
         }
         $this->widget->setTextFormat(TextFormat::RICH_TEXT);
         $this->widget->setText($html);
+        $this->fitToText();
     }
 
     protected function applyText(string $text): void
     {
         $this->widget->setTextFormat(TextFormat::PLAIN_TEXT);
         $this->truncated ? $this->cut() : $this->widget->setText($text);
+        $this->fitToText();
     }
 
     protected function applyTruncated(bool $truncated): void
@@ -109,6 +114,45 @@ class QtLabel extends TKLabel
 
         $metrics = new QFontMetricsF($this->widget->font());
         $this->widget->setText($metrics->elidedText($this->text, TextElideMode::ELIDE_RIGHT, (float) $this->widget->width()));
+    }
+
+    /**
+     * Has a label that wraps, and is held to a side, be as wide as its text on one line and no wider, so it wraps
+     * only where there is no room for that. Qt holds it to its size hint, a guess at a narrower width, at the
+     * height its text has across all the room there is, which cuts the text.
+     */
+    public function hold(bool $held): void
+    {
+        if ($held && is_null($this->refonted)) {
+            $this->refonted = new QEventFilter(function ($watched, QEvent $event): bool {
+                if ($event->type() === QEvent\Type::FONT_CHANGE) {
+                    $this->fitToText();
+                }
+
+                return false;
+            });
+            $this->widget->installEventFilter($this->refonted);
+        } elseif (!$held && !is_null($this->refonted)) {
+            $this->widget->removeEventFilter($this->refonted);
+            $this->refonted = null;
+            $this->widget->setMaximumWidth(($this->style()->maxSize?->width ?? 0) ?: 16777215);
+        }
+
+        $this->fitToText();
+    }
+
+    /** The most width a held label takes: its text on one line, or its style's most width when that is less. */
+    public function fitToText(): void
+    {
+        if (is_null($this->refonted)) {
+            return;
+        }
+
+        $this->widget->setWordWrap(false);
+        $whole = $this->widget->sizeHint()->width();
+        $this->widget->setWordWrap(true);
+
+        $this->widget->setMaximumWidth(min($whole, ($this->style()->maxSize?->width ?? 0) ?: $whole));
     }
 
     protected function applyVisible(bool $visible): void

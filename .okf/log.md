@@ -1,5 +1,9 @@
 # jovian/topside-qt Update Log
 
+## 2026-12-31
+
+* **0.12.3**. A label that wraps and is held to a side in a column or a scroll view is as wide as its text on one line at most, and stands in a `QtSlot`: Qt held it to its size hint, a guess at a narrower width, at the height the text has across the whole column, which cut it. A borderless text field no longer fills its box, as on AppKit.
+
 ## 2026-12-28
 
 * **Closing under a painter**: `close()` waits for the painters prepared on the window's stage to let it go before Qt destroys the window, through Topside's `waitForPainters()`. `venusian-surface/windowing` is at ^0.12.3 for it. Run on Ubuntu 24.04 under GNOME on Xorg with a Vulkan painter on a painting thread: a frame submitted and the window closed in the same turn, the frame painted, the window closed, nothing logged.
